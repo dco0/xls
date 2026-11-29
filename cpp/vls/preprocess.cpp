@@ -1,10 +1,13 @@
 
 #pragma once
 
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
-#include <string.h>
 #include <stdarg.h>
+#include <alloca.h>
 
 #include "../base/params.cpp"
 #include "../base/base.cpp"
@@ -393,23 +396,37 @@ private:
         end_step();
     }
 
-    void remove_known_clauses() {
+    void check_clause_implications() {
         start_step();
         // removes all clauses that are fully made of known cells
         for (size_t i = 0; i < graph.clause_count; i++) {
             Clause& clause = *graph.clauses[i];
-            bool found = false;
+            size_t off_mask = (1 << clause.var_count) - 1;
+            size_t on_mask = 0;
             for (size_t j = 0; j < clause.var_count; j++) {
-                if (clause.vars[j]->is_unknown()) {
-                    found = true;
-                    break;
+                VarValue value = clause.vars[j]->value;
+                if (value == gc_to_vv(1)) {
+                    off_mask &= ~(1 << j);
+                } else if (value == gc_to_vv(2)) {
+                    on_mask |= 1 << j;
                 }
             }
-            if (!found) {
-                current_stack.push_frame();
-                bool value = check_clause_implications(clause);
-                current_stack.pop_and_undo_frame();
-                if (value == false) {
+            bool is_unsat = true;
+            bool can_imply = false;
+            VarValue* forced_vars = (VarValue*)alloca(clause.var_count * sizeof(size_t));
+            for (size_t i = 0; i < ((1 << clause.var_count) - 1); i++) {
+                if (((i & off_mask) | on_mask) != i) {
+                    continue;
+                }
+                uint64_t* implic_ptr = clause.implication_pointer;
+                for (size_t j = 0; j < clause.var_count; j++) {
+                    ptrdiff_t mul = ((i >> j) & 1) + 1;
+                    
+                }
+                uint64_t data = *clause.implication_pointer;
+            }
+            if (!can_imply) {
+                if (is_unsat) {
                     contradiction("Clause %zu is UNSAT immediately\n", i);
                 } else {
                     remove_clause(clause);
@@ -487,7 +504,7 @@ public:
             normalize();
             alias_duplicate_variables();
             normalize();
-            remove_known_clauses();
+            check_clause_implications();
             normalize();
             merge_duplicate_or_similar_clauses();
             normalize();
