@@ -2375,6 +2375,14 @@ addBuiltinFunction('global', 'set_rule', ['minrule', 'maxrule'], function(pos: P
     return {pos, type: 'null'};
 });
 
+addBuiltinFunction('global', 'set_periodic', ['dx', 'dy', 'period'], function(pos: Position, _dx?: Value, _dy?: Value, _period?: Value): Value {
+    let dx = this.assertArgType(_dx, 'number', 'dx').value;
+    let dy = this.assertArgType(_dy, 'number', 'dy').value;
+    let period = this.assertArgType(_period, 'number', 'period').value;
+    this.ulp.options.periodic = {dx, dy, period};
+    return {pos, type: 'null'};
+});
+
 
 // grid methods
 
