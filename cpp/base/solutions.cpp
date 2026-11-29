@@ -241,9 +241,9 @@ void check(Search& search, bool preprocessing) {
     if (is_subperiod(ulp, hash_grid)) {
         drop_solution("subperiod");
     }
-    if (is_duplicate(ulp, hash_grid)) {
-        drop_solution("duplicate");
-    }
+    // if (is_duplicate(ulp, hash_grid)) {
+    //     drop_solution("duplicate");
+    // }
     // show the solution
     search.solutions_found++;
     if (ulp.options.show_solutions) {
