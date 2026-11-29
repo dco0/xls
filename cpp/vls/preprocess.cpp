@@ -274,7 +274,9 @@ private:
             Variable& var = *clause.vars[i];
             for (size_t j = 0; j < var.use_count; j++) {
                 if (var.uses[j].clause == &clause) {
-                    remove_var_use(var, i);
+                    remove_var_use(var, j);
+                    // we neeed to subtract 1 here so the loop doesn't skip a use
+                    j--;
                 }
             }
         }
@@ -426,7 +428,7 @@ private:
         Transformations valid = rule::get_identity_transforms(ulp);
         for (size_t i = 0; i < graph.clause_count; i++) {
             PreClause x = PreClause(*graph.clauses[i]);
-            for (size_t j = 0; j < i; j++) {
+            for (size_t j = i + 1; j < graph.clause_count; j++) {
                 PreClause y = PreClause(*graph.clauses[j]);
                 // no transformation
                 if (x == y) {

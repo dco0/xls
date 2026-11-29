@@ -2297,7 +2297,7 @@ class XLSScriptRunner {
             ulp.options.searchOrder.push(coord.add(new Coord(0, 1, 1)));
         }
         // expand the grid to add in the background
-        let empty = new GridCell(OFF, undefined);
+        let empty = new GridCell(OFF, this.getCurrentDefaultRuleFunc(data[data.length - 1]));
         grid.expand({top: 1, bottom: 1, left: 1, right: 1}, empty.copy());
         for (let t = 0; t < grid.gens; t++) {
             grid.set(t, 0, 0, bg.getAllowOOB(0, grid.width - 1, grid.height - 1) ?? empty.copy());

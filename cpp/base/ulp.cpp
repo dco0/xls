@@ -432,7 +432,7 @@ private:
                     if (!read_item("%zu", &value)) {
                         ulp_error("Variable %zu for clause %zu is missing or invalid", j, i);
                     }
-                    // fine because it will initialize it to 0 if it doesn't exist
+                    // fine because it will initialize the value to 0 if the key doesn't exist in the map
                     use_counts[value]++;
                 }
                 if (!read_line("")) {
