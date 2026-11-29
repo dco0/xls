@@ -2383,6 +2383,12 @@ addBuiltinFunction('global', 'set_periodic', ['dx', 'dy', 'period'], function(po
     return {pos, type: 'null'};
 });
 
+addBuiltinFunction('global', 'set_check_early_exhaustion', ['value'], function(pos: Position, _value?: Value): Value {
+    let value = this.assertArgType(_value, 'boolean', 'value').value;
+    this.ulp.options.checkEarlyExhaustion = value;
+    return {pos, type: 'null'};
+});
+
 
 // grid methods
 

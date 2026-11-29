@@ -9,5 +9,6 @@ grid.height = ${height}
 grid.gens = ${period}
 grid.apply_wrap(${dx}, ${dy})
 set_periodic(${dx}, ${dy}, ${period})
+set_check_early_exhaustion(true)
     `.trim() + '\n';
 }

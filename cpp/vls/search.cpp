@@ -53,9 +53,8 @@ bool all_zeros = true;
 // returns true if early exhausted, false if not
 bool check_early_exhaustion(void) {
     return false;
-    // size_t t = config.start_padding;
-    // // check columns
-    // if (config.periodic_dx < 0) {
+    // check columns
+    // if (options->periodic_dx < 0) {
     //     for (size_t x = config.left_padding; x < (size_t)(-config.periodic_dx + 1) + config.left_padding; x++) {
     //         for (size_t y = config.top_padding; y < state.height - config.bottom_padding; y++) {
     //             if (state_get_cell_value(t, x, y) != OFF) {
@@ -63,7 +62,7 @@ bool check_early_exhaustion(void) {
     //             }
     //         }
     //     }
-    // } else if (config.periodic_dx > 0) {
+    // } else if (options->periodic_dx > 0) {
     //     for (size_t x = state.width - config.periodic_dx - 1 + config.right_padding; x < state.width - config.right_padding; x++) {
     //         for (size_t y = config.top_padding; y < state.height - config.bottom_padding; y++) {
     //             if (state_get_cell_value(t, x, y) != OFF) {
