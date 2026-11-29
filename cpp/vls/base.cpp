@@ -39,39 +39,40 @@ class Stack {
     
 public:
 
-    struct Entry {
+    class Entry {
+
+    public:
+
         bool is_first_in_frame;
         VarValue value;
         Variable* var;
+
+        void print() {
+            real_printf("variable set: number = %zu, value = %i", var->number, value);
+            if (is_first_in_frame > 0) {
+                real_printf(", first in frame");
+            }
+            real_printf("\n");
+        }
+
+        // returns false if no contradiction, true if contradiction
+        bool apply() {
+            debug(4,
+                printf("Applying stack entry: ");
+                print();
+            );
+            return set_variable(*var, value);
+        }
+
+        void undo() {
+            debug(4,
+                printf("Undoing stack entry: ");
+                print();
+            );
+            unset_variable(*var);
+        }
+
     };
-
-    static void print_entry(Entry& entry) {
-        real_printf("variable set: number = %zu, value = %i", entry.var->number, entry.value);
-        if (entry.is_first_in_frame) {
-            real_printf(", first in frame");
-        }
-        real_printf("\n");
-    }
-
-    // returns false if no contradiction, true if contradiction
-    static bool apply_entry(Entry& entry) {
-        debug(4,
-            printf("Applying stack entry: ");
-            print_entry(entry);
-        );
-        if (!set_variable(*entry.var, entry.value)) {
-            return false;
-        }
-        return true;
-    }
-
-    static void undo_entry(Entry& entry) {
-        debug(4,
-            printf("Undoing stack entry: ");
-            print_entry(entry);
-        );
-        unset_variable(*entry.var);
-    }
 
     struct BigData {
         size_t capacity;
@@ -84,7 +85,7 @@ public:
 
     bool is_big : 1;
     bool is_at_top_of_frame : 1;
-    size_t len : sizeof(size_t) - 2;
+    unsigned int len : (sizeof(unsigned int) * CHAR_BIT) - 2;
     union {
         Entry small_data[STACK_INLINE_SIZE];
         BigData big_data;
@@ -92,7 +93,7 @@ public:
 
     Stack() {
         len = 0;
-        is_at_top_of_frame = true;
+        is_at_top_of_frame = false;
         is_big = false;
     }
 
@@ -111,10 +112,14 @@ public:
     }
 
     [[maybe_unused]] void print() {
-        printf("Stack:\n");
+        printf("Stack: len = %u\n", len);
+        if (is_at_top_of_frame) {
+            real_printf(", at top of frame");
+        }
+        real_printf("\n");
         for (size_t i = 0; i < len; i++) {
             printf(INDENT "Entry: ");
-            print_entry(get_entry(i));
+            get_entry(i).print();
         }
     }
 
@@ -131,10 +136,11 @@ public:
     }
 
     void pop_and_undo() {
-        undo_entry(pop());
+        pop().undo();
     }
 
     void push_frame() {
+        debug(4, printf("Pushing frame\n"));
         is_at_top_of_frame = true;
     }
 
@@ -153,9 +159,9 @@ public:
     }
     
     void pop_and_undo_frame() {
-        debug(4, printf("Popping frame\n"));
+        debug(4, printf("Popping frame\n"); inc_debug_depth());
         if (is_at_top_of_frame) {
-            debug(4, printf("Stack holds 0-length frame at top, doing nothing\n"));
+            debug(4, printf("Stack has 0-length frame at top, doing nothing\n"));
             is_at_top_of_frame = false;
         } else {
             while (len > 0) {
@@ -166,7 +172,7 @@ public:
                 }
             }
         }
-        debug(4, printf("Pop complete\n"));
+        debug(4, dec_debug_depth(); printf("Pop complete\n"));
     }
 
     Entry& create_new_entry([[maybe_unused]] bool is_explicit) {

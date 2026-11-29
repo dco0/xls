@@ -28,6 +28,9 @@ void get_search_order_list() {
         size_t* item = options->search_order_list[i];
         GridCell cell = ulp->grid[item[0], item[1], item[2]];
         Variable* var = graph->vars[cell];
+        if (var->is_known()) {
+            continue;
+        }
         if (std::find(search_order_list.begin(), search_order_list.end(), var) != search_order_list.end()) {
             continue;
         }
@@ -173,14 +176,14 @@ size_t run_depth(size_t depth) {
     // VarValue value = options->initial_value;
     VarValue value = gc_to_vv(1);
     for (int i = 0; i < 2; i++) {
+        debug(3, printf("Attempting to set variable %zu to %i (prev_value = %i)\n", var.number, value, var.value));
         bool prev_all_zeros = all_zeros;
         if (value != gc_to_vv(0)) {
             all_zeros = false;
         }
         progress.push_back(i);
-        debug(3, printf("Attempting to set variable %zu to %i (prev_value = %i)\n", var.number, value, var.value));
-        current_stack.push_frame();
         debug(4, current_stack.print());
+        current_stack.push_frame();
         size_t out = 0;
         if (set_variable_and_propagate(var, value, true)) {
             // check for early exhaustion

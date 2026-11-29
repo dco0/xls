@@ -18,11 +18,11 @@ ifneq ($(NO_OPTIMIZE), 1)
 endif
 
 ifeq ($(ASAN), 1)
-    CXXFLAGS += -fno-omit-frame-pointer -fsanitize=address
+    CXXFLAGS += -fsanitize=address -fno-omit-frame-pointer
 endif
 
 ifeq ($(ASAN), 1)
-    CXXFLAGS += -fno-omit-frame-pointer -fsanitize=undefined
+    CXXFLAGS += -fsanitize=undefined -fno-omit-frame-pointer
 endif
 
 SRC = $(MAKEFILE_DIR)/index.cpp

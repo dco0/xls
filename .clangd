@@ -7,7 +7,7 @@ CompileFlags:
         # linting disabling
         -Wno-unused-variable, -Wno-unused-function, -Wno-undefined-internal, -Wno-unused-local-typedef,
         # extension enabling
-        -Wno-gnu-empty-struct, -Wno-zero-length-array, -Wno-c99-extensions, -Wno-flexible-array-extensions, -Wno-vla-cxx-extension
+        -Wno-gnu-empty-struct, -Wno-zero-length-array, -Wno-c99-extensions, -Wno-flexible-array-extensions, -Wno-vla-cxx-extension, -Wno-nested-anon-types
     ]
 
 Diagnostics:

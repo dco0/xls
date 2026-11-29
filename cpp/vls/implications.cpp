@@ -259,14 +259,11 @@ inline bool check_clause_implications(Clause& clause) {
 // returns false if contradiction, true if no contradiction
 inline bool check_cell_implications(Variable& var) {
     debug(4, printf("Checking implications for variable %zu\n", var.number));
-    inc_debug_depth();
     for (size_t i = 0; i < var.use_count; i++) {
         if (!check_clause_implications(*var.uses[i].clause)) {
-            dec_debug_depth();
             return false;
         }
     }
-    dec_debug_depth();
     return true;
 }
 
