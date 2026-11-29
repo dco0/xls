@@ -119,6 +119,8 @@ public:
         deallocate_cells(data, total_size);
     }
 
+    Grid() : Grid(0, 0, 0) {}
+
     // copy constructor
     Grid(const Grid& other) {
         width = other.width;

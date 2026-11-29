@@ -112,7 +112,7 @@ public:
     }
 
     [[maybe_unused]] void print() {
-        printf("Stack: len = %u\n", len);
+        printf("Stack: len = %u", len);
         if (is_at_top_of_frame) {
             real_printf(", at top of frame");
         }

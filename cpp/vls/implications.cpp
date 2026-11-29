@@ -194,7 +194,7 @@ bool set_variable(Variable& var, VarValue value) {
         // unexpected_error("Setting known cell");
         return var.value == value;
     }
-    debug(4, printf("Setting variable %zu, value = %i, prev_value = %i\n", var.number, value, var.value));
+    debug(4, printf("Setting variable %zu: value = %i, prev_value = %i\n", var.number, value, var.value));
     var.value = value;
     if (value == 1) {
         for (size_t i = 0; i < var.use_count; i++) {

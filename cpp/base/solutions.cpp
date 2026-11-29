@@ -24,59 +24,54 @@ constexpr Hash HASH_OFFSET = 0xcbf29ce484222325ULL;
 constexpr Hash HASH_PRIME = 0x00000100000001b3ULL;
 constexpr Hash MAX_HASH = UINT64_MAX;
 
-inline Hash update_hash(Hash hash, uint8_t value) {
+inline void update_hash(Hash& hash, uint8_t value) {
     hash ^= value;
     hash *= HASH_PRIME;
-    return hash;
 }
 
-inline Hash update_hash(Hash hash, int8_t value) {
+inline void update_hash(Hash& hash, int8_t value) {
     return update_hash(hash, (uint8_t)(value));
 }
 
-inline Hash update_hash(Hash hash, uint16_t value) {
-    hash = update_hash(hash, (uint8_t)(value & 0xff));
-    hash = update_hash(hash, (uint8_t)(value >> 8));
-    return hash;
+inline void update_hash(Hash& hash, uint16_t value) {
+    update_hash(hash, (uint8_t)(value & 0xff));
+    update_hash(hash, (uint8_t)(value >> 8));
 }
 
-inline Hash update_hash(Hash hash, int16_t value) {
+inline void update_hash(Hash& hash, int16_t value) {
     return update_hash(hash, (uint16_t)(value));
 }
 
-inline Hash update_hash(Hash hash, uint32_t value) {
-    hash = update_hash(hash, (uint8_t)(value & 0xff));
-    hash = update_hash(hash, (uint8_t)((value >> 8) & 0xff));
-    hash = update_hash(hash, (uint8_t)((value >> 16) & 0xff));
-    hash = update_hash(hash, (uint8_t)(value >> 24));
-    return hash;
+inline void update_hash(Hash& hash, uint32_t value) {
+    update_hash(hash, (uint8_t)(value & 0xff));
+    update_hash(hash, (uint8_t)((value >> 8) & 0xff));
+    update_hash(hash, (uint8_t)((value >> 16) & 0xff));
+    update_hash(hash, (uint8_t)(value >> 24));
 }
 
-inline Hash update_hash(Hash hash, int32_t value) {
-    return update_hash(hash, (uint32_t)(value));
+inline void update_hash(Hash& hash, int32_t value) {
+    update_hash(hash, (uint32_t)(value));
 }
 
-inline Hash update_hash(Hash hash, uint64_t value) {
-    hash = update_hash(hash, (uint8_t)(value & 0xff));
-    hash = update_hash(hash, (uint8_t)((value >> 8) & 0xff));
-    hash = update_hash(hash, (uint8_t)((value >> 16) & 0xff));
-    hash = update_hash(hash, (uint8_t)((value >> 24) & 0xff));
-    hash = update_hash(hash, (uint8_t)((value >> 32) & 0xff));
-    hash = update_hash(hash, (uint8_t)((value >> 40) & 0xff));
-    hash = update_hash(hash, (uint8_t)((value >> 48) & 0xff));
-    hash = update_hash(hash, (uint8_t)(value >> 56));
-    return hash;
+inline void update_hash(Hash& hash, uint64_t value) {
+    update_hash(hash, (uint8_t)(value & 0xff));
+    update_hash(hash, (uint8_t)((value >> 8) & 0xff));
+    update_hash(hash, (uint8_t)((value >> 16) & 0xff));
+    update_hash(hash, (uint8_t)((value >> 24) & 0xff));
+    update_hash(hash, (uint8_t)((value >> 32) & 0xff));
+    update_hash(hash, (uint8_t)((value >> 40) & 0xff));
+    update_hash(hash, (uint8_t)((value >> 48) & 0xff));
+    update_hash(hash, (uint8_t)(value >> 56));
 }
 
-inline Hash update_hash(Hash hash, int64_t value) {
-    return update_hash(hash, (uint64_t)(value));
+inline void update_hash(Hash& hash, int64_t value) {
+    update_hash(hash, (uint64_t)(value));
 }
 
-inline Hash update_hash(Hash hash, const char* value) {
+inline void update_hash(Hash& hash, const char* value) {
     for (size_t i = 0; value[i] != '\0'; i++) {
         update_hash(hash, value[i]);
     }
-    return hash;
 }
 
 Hash min_hash(Hash x, Hash y) {
@@ -85,7 +80,7 @@ Hash min_hash(Hash x, Hash y) {
 
 // Hash grid_hash_at_time(const Grid& grid, size_t t) {
 //     Hash out = HASH_OFFSET;
-//     update_hash(out, grid.width);
+//     out = update_hash(out, grid.width);
 //     update_hash(out, grid.height);
 //     for (size_t y = 0; y < grid.height; y++) {
 //         for (size_t x = 0; x < grid.width; x++) {
@@ -226,24 +221,24 @@ bool is_duplicate(const ULP& ulp, const Grid& grid) {
 
 void check(Search& search, bool preprocessing) {
     ULP& ulp = search.ulp;
+    debug(3, printf("Checking solution:\n"));
     #define drop_solution(msg) \
         debug(2, printf("Dropping solution (" msg ")\n")); \
         if (preprocessing) { \
             printf("Solved in preprocessing, 0 solutions\n"); \
         } \
         return;
-    ulp.sync_search_grid();
-    Grid hash_grid = Grid(ulp.grid);
-    Grid solution_grid = Grid(ulp.grid);
+    Grid hash_grid = ulp.get_search_grid();
+    Grid solution_grid = Grid(hash_grid);
     if (is_empty(ulp, hash_grid)) {
         drop_solution("empty");
     }
     if (is_subperiod(ulp, hash_grid)) {
         drop_solution("subperiod");
     }
-    // if (is_duplicate(ulp, hash_grid)) {
-    //     drop_solution("duplicate");
-    // }
+    if (is_duplicate(ulp, hash_grid)) {
+        drop_solution("duplicate");
+    }
     // show the solution
     search.solutions_found++;
     if (ulp.options.show_solutions) {

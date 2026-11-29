@@ -139,11 +139,11 @@ typedef size_t GridCell;
 typedef uint8_t VarValue;
 constexpr const VarValue VV_UNKNOWN = 0;
 
-[[gnu::always_inline]] inline VarValue gc_to_vv(GridCell value) {
+[[gnu::always_inline]] constexpr inline VarValue gc_to_vv(GridCell value) {
     return (VarValue)(value + 1);
 }
 
-[[gnu::always_inline]] inline GridCell vv_to_gc(VarValue value) {
+[[gnu::always_inline]] constexpr inline GridCell vv_to_gc(VarValue value) {
     return value - 1;
 }
 

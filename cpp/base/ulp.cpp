@@ -91,8 +91,8 @@ struct Options {
     size_t (*search_order_list)[3] = nullptr;
 
     bool periodic = false;
-    uintmax_t periodic_dx = 0;
-    uintmax_t periodic_dy = 0;
+    intmax_t periodic_dx = 0;
+    intmax_t periodic_dy = 0;
     uintmax_t periodic_period = 0;
     bool check_early_exhaustion = false;
 
@@ -155,20 +155,23 @@ public:
     //     clause_count = other.clause_count;
     // }
 
-    void sync_search_grid() {
-        for (size_t t = 0; t < grid.gens; t++) {
-            for (size_t y = 0; y < grid.height; y++) {
-                for (size_t x = 0; x < grid.width; x++) {
-                    GridCell value = grid[t, x, y];
+    Grid get_search_grid() {
+        // copy assignment
+        Grid out = grid;
+        for (size_t t = 0; t < out.gens; t++) {
+            for (size_t y = 0; y < out.height; y++) {
+                for (size_t x = 0; x < out.width; x++) {
+                    GridCell value = out[t, x, y];
                     if (graph->gc_is_var(value)) {
                         Variable& var = *graph->vars[value];
                         if (var.is_known()) {
-                            grid[t, x, y] = vv_to_gc(var.value);
+                            out[t, x, y] = vv_to_gc(var.value);
                         }
                     }
                 }
             }
         }
+        return out;
     }
 
 };
@@ -535,6 +538,8 @@ private:
         size_t v_size;
         size_t v_size_2;
         size_t v_size_3;
+        intmax_t v_intmax;
+        intmax_t v_intmax_2;
         uintmax_t v_uintmax;
         char v_str[256];
         if (read_line("backend = %255s", v_str)) {
@@ -559,11 +564,11 @@ private:
                 item[1] = v_size_2;
                 item[2] = v_size_3;
             }
-        } else if (read_line("periodic = ( %zu , %zu ) c / %zu", &v_size, &v_size_2, &v_size_3)) {
+        } else if (read_line("periodic = ( %zu , %zu ) c / %zu", &v_intmax, &v_intmax_2, &v_size)) {
             options.periodic = true;
-            options.periodic_dx = v_size;
-            options.periodic_dy = v_size_2;
-            options.periodic_period = v_size_3;
+            options.periodic_dx = v_intmax;
+            options.periodic_dy = v_intmax_2;
+            options.periodic_period = v_size;
         } else if (read_line("check_early_exhaustion = %i", &v_int)) {
             options.check_early_exhaustion = v_int;
         } else if (read_line("after_rule_text = %255s", v_str)) {

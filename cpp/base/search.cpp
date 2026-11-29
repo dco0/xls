@@ -157,7 +157,7 @@ private:
                 }
             #endif
         } else {
-            out[0] = ".oBCDEFGHIJKLMNOPQRSTUVWXYZ"[value - 1];
+            out[0] = ".oBCDEFGHIJKLMNOPQRSTUVWXYZ"[vv_to_gc(value)];
             out[1] = '\0';
         }
     }
