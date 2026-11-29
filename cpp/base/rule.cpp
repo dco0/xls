@@ -140,7 +140,7 @@ void get_trs_from_clause_funcs(const ULP& ulp, int* trs, int unknown_tr_value) {
     }
 }
 
-std::optional<std::string> unparse_transitions(const int* trs, const INTSpec* spec, bool s) {
+optional<std::string> unparse_transitions(const int* trs, const INTSpec* spec, bool s) {
     int s_or = s ? (1 << 4) : 0;
     std::string out;
     // stores what index in the transitions we are in
@@ -180,7 +180,7 @@ std::optional<std::string> unparse_transitions(const int* trs, const INTSpec* sp
                 seen_letters[num_letters++] = letter;
             } else {
                 // it's not in the rulespace
-                return std::nullopt;
+                return nullopt;
             }
         }
         // skip if we don't have any of the letters
@@ -209,12 +209,12 @@ std::optional<std::string> unparse_transitions(const int* trs, const INTSpec* sp
 }
 
 // attempts to get the full rule using the given spec
-std::optional<std::string> get_int_spec_rule(const int* trs, const INTSpec* spec) {
+optional<std::string> get_int_spec_rule(const int* trs, const INTSpec* spec) {
     std::string out = "B";
     auto b_str = unparse_transitions(trs, spec, false);
     auto s_str = unparse_transitions(trs, spec, true);
     if ((!b_str.has_value() && s_str.has_value())) {
-        return std::nullopt;
+        return nullopt;
     }
     return "B" + b_str.value() + "/S" + s_str.value();
 }

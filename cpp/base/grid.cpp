@@ -307,9 +307,9 @@ public:
         size_t new_height = height - top - bottom;
         size_t new_gens = gens - start - end;
         Grid out = Grid(new_width, new_height, new_gens);
-        for (size_t t = 0; t < gens; t++) {
-            for (size_t y = 0; y < height; y++) {
-                for (size_t x = 0; x < width; x++) {
+        for (size_t t = 0; t < new_gens; t++) {
+            for (size_t y = 0; y < new_height; y++) {
+                for (size_t x = 0; x < new_width; x++) {
                     out[t, x, y] = at(t + start, x + left, y + top);
                 }
             }

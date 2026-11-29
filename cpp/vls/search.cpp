@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <vector>
+#include <algorithm>
 
 #include "../base/params.cpp"
 #include "../base/base.cpp"
@@ -27,6 +28,9 @@ void get_search_order_list() {
         size_t* item = options->search_order_list[i];
         GridCell cell = ulp->grid[item[0], item[1], item[2]];
         Variable* var = graph->vars[cell];
+        if (std::find(search_order_list.begin(), search_order_list.end(), var) != search_order_list.end()) {
+            continue;
+        }
         search_order_list.push_back(var);
     }
 }
@@ -36,7 +40,7 @@ static std::vector<int> progress;
 
 void print_progress(FILE* stream) {
     for (const int value : progress) {
-        real_fprintf(stream, "%i\n", value);
+        real_fprintf(stream, "%i", value);
     }
 }
 

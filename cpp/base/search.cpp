@@ -39,7 +39,8 @@ inline void print_grid_cell_pretty(const Graph& graph, GridCell value) {
     }
 }
 
-void print_grid_pretty(const ULP& ulp, const Grid& grid, bool is_solution) {
+void print_grid_pretty(const ULP& ulp, const Grid& full_grid, bool is_solution) {
+    Grid grid = full_grid.shrink(0, 0, 1, 1, 1, 1);
     const Graph& graph = *ulp.graph;
     std::string rule = rule::get(ulp, false);
     if (ulp.graph->is_multi_rule()) {
@@ -224,7 +225,7 @@ public:
     }
 
     void print_max_partial_at_end() {
-        if (options.show_max_partials && solutions_found == 0) {
+        if (options.show_max_partials && max_partial_score > 0 && solutions_found == 0) {
             printf("Max partial (score: %ju):\n", max_partial_score);
             print_grid_pretty(ulp, max_partial, false);
         }

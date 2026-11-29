@@ -97,10 +97,9 @@ struct Options {
     bool check_early_exhaustion = false;
 
     char* after_rule_text = nullptr;
-
     bool show_solutions = true;
-    std::optional<uintmax_t> max_solutions = std::nullopt;
-
+    optional<uintmax_t> max_solutions = nullopt;
+    bool show_max_partials = true;
     double reporting_interval = 1.0;
     double max_partial_reporting_interval = 1.0;
 
@@ -112,8 +111,6 @@ struct Options {
             safe_free(after_rule_text);
         }
     }
-
-    bool show_max_partials = true;
 
 };
 
@@ -567,6 +564,8 @@ private:
             options.periodic_dx = v_size;
             options.periodic_dy = v_size_2;
             options.periodic_period = v_size_3;
+        } else if (read_line("check_early_exhaustion = %i", &v_int)) {
+            options.check_early_exhaustion = v_int;
         } else if (read_line("after_rule_text = %255s", v_str)) {
             size_t len = strnlen(v_str, 255);
             options.after_rule_text = safe_malloc<char>(len + 1);

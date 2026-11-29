@@ -84,7 +84,8 @@ const OPTIONS = [
 
     flagOption('gdb', 'Run gdb when running it'),
     flagOption('no-optimize', 'Disable optimization'),
-    flagOption('address-sanitizer', 'Enable address sanitizer', ['asan']),
+    flagOption('asan', 'Enable address sanitizer'),
+    flagOption('ubsan', 'Enable undefined behavior sanitizer'),
 
     stringOption('file', 'Set a file to write the output to', ['f']),
 
@@ -207,8 +208,11 @@ async function searchForULP(ulp: ULP): Promise<void> {
     await fs.writeFile(getPath('search.ulp'), ulp.toString());
     let makeCmd = `make -f ${getPath('cpp/Makefile')}`;
     makeCmd += ` DEBUG_LEVEL=${options['debug'] ?? 0}`;
-    if (options['address-sanitizer']) {
+    if (options['asan']) {
         makeCmd += ` ASAN=1`;
+    }
+    if (options['ubsan']) {
+        makeCmd += ` UBSAN=1`;
     }
     if (options['no-optimize']) {
         makeCmd += ` NO_OPTIMIZE=1`;

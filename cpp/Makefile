@@ -3,6 +3,7 @@ MAKEFILE_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 
 DEBUG_LEVEL ?= 0
 ASAN ?= 0
+UBSAN ?= 0
 NO_OPTIMIZE ?= 0
 
 CXX = clang++
@@ -17,7 +18,11 @@ ifneq ($(NO_OPTIMIZE), 1)
 endif
 
 ifeq ($(ASAN), 1)
-    CXXFLAGS += -fsanitize=address
+    CXXFLAGS += -fno-omit-frame-pointer -fsanitize=address
+endif
+
+ifeq ($(ASAN), 1)
+    CXXFLAGS += -fno-omit-frame-pointer -fsanitize=undefined
 endif
 
 SRC = $(MAKEFILE_DIR)/index.cpp

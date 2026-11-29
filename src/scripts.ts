@@ -2285,11 +2285,16 @@ class XLSScriptRunner {
         for (let node of data) {
             this.statement(node);
         }
-        let grid = this.ulp.grid;
+        let ulp = this.ulp;
+        let grid = ulp.grid;
         let bg = this.background.copy();
         // make them all noclause
         for (let cell of bg.cells()) {
             cell.func = undefined;
+        }
+        // temporary
+        for (let coord of grid.coords()) {
+            ulp.options.searchOrder.push(coord.add(new Coord(0, 1, 1)));
         }
         // expand the grid to add in the background
         let empty = new GridCell(OFF, undefined);

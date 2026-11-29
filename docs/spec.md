@@ -63,16 +63,18 @@ Then, the `grid` list must be given, it is of length `gens * height` and contain
 This section specifies other options that the backend needs to know.
 
 Possible options:
-* `backend = <string>` - Sets the backend to use, currently the only options are `cnf` and `vls`.
-* `search_order_list:` - This list contains the fixed search order (only if the backend supports it), as a list of coordinates like `1 2 3` which specifies the cell at t = 1, x = 2, and y = 3.
-* `periodic = (dx, dy)c/(period)` - Provided if a periodic pattern is being searched for, changes duplicate solution detection and early exhaustion stuff.
-* `check_early_exhaustion = <boolean>` - Enable early exhaustion checking (like LLSSS `--filters bcaf`), it's disabled by default.
-* `after_rule_text = <string>` - Sets text to be displayed after the rule, such as `:T20,20`
-* `show_solutions = <boolean>` - Set whether solutions are shown (default true)
-* `max_solutions = <integer>` - Set the maximum number of solutions to show, it will exit early once it reaches that point.
-* `show_max_partials = <boolean>` - Set whether max partials are shown (default true)
-* `reporting_interval = <double>` - Set the interval at which progress is reported in seconds (default 1).
-* `max_partial_reporting_interval = <double>` - Set the minimum interval at which new max partials are reported in seconds, should be greater than or equal to `reporting_interval` (default 1).
+* Search options:
+    * `backend = <string>` - Sets the backend to use, currently the only options are `cnf` and `vls`.
+    * `search_order_list:` - This list contains the fixed search order (only if the backend supports it), as a list of coordinates like `1 2 3` which specifies the cell at t = 1, x = 2, and y = 3.
+    * `periodic = (dx, dy)c/(period)` - Provided if a periodic pattern is being searched for, changes duplicate solution detection and early exhaustion stuff.
+    * `check_early_exhaustion = <boolean>` - Enable early exhaustion checking (like LLSSS `--filters bcaf`), it's disabled by default.
+* Solution options:
+    * `after_rule_text = <string>` - Sets text to be displayed after the rule, such as `:T20,20`
+    * `show_solutions = <boolean>` - Set whether solutions are shown (default true)
+    * `max_solutions = <integer>` - Set the maximum number of solutions to show, it will exit early once it reaches that point.
+    * `show_max_partials = <boolean>` - Set whether max partials are shown (default true)
+    * `reporting_interval = <double>` - Set the interval at which progress is reported in seconds (default 1).
+    * `max_partial_reporting_interval = <double>` - Set the minimum interval at which new max partials are reported in seconds, should be greater than or equal to `reporting_interval` (default 1).
 
 ### Example
 

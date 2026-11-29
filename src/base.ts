@@ -778,14 +778,44 @@ export class GridSlice implements GridLike {
 
 export class Options {
 
+    backend: 'cnf' | 'vls' = 'vls';
+    searchOrder: Coord[] = [];
+
     periodic: {dx: number, dy: number, period: number} | undefined = undefined;
+    checkEarlyExhaustion: boolean = false;
+
+    afterRuleText: string | undefined = undefined;
+    showSolutions: boolean = true;
+    maxSolutions: number | undefined = undefined;
+    showMaxPartials: boolean = true;
+    reportingInterval: number = 1;
+    maxPartialReportingInterval: number = 1;
 
     toString(): string {
         let out: string[] = [];
+        out.push(`backend = ${this.backend}`);
+        out.push(`search_order_list: ${this.searchOrder.length}`);
+        for (let coord of this.searchOrder) {
+            out.push(`${coord.t} ${coord.x} ${coord.y}`);
+        }
+        out.push(``);
         if (this.periodic !== undefined) {
             let {dx, dy, period} = this.periodic;
             out.push(`periodic = (${dx}, ${dy})c/${period}`);
         }
+        out.push(`check_early_exhaustion = ${Number(this.checkEarlyExhaustion)}`);
+        out.push(``);
+        if (this.afterRuleText !== undefined) {
+            out.push(`after_rule_text = ${this.afterRuleText}`);
+        }
+        out.push(`show_solutions = ${Number(this.showSolutions)}`);
+        if (this.maxSolutions !== undefined) {
+            out.push(`max_solutions = ${this.maxSolutions}`);
+        }
+        out.push(`show_max_partials = ${Number(this.showSolutions)}`);
+        out.push(`reporting_interval = ${this.reportingInterval}`);
+        out.push(`max_partial_reporting_interval = ${this.maxPartialReportingInterval}`);
+        out.push(``);
         return out.join('\n');
     }
 

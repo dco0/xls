@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <optional>
 // because it's removing the printf macro
 #include <cstdio> // IWYU pragma: keep
 
@@ -121,6 +122,12 @@ T* safe_realloc(T* ptr, size_t len) {
 void safe_free(void* ptr) {
     free(ptr);
 }
+
+
+// options
+
+using std::optional;
+constexpr const std::nullopt_t nullopt = std::nullopt;
 
 
 // core type definitions
