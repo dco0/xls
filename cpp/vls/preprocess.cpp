@@ -398,41 +398,41 @@ private:
 
     void check_clause_implications() {
         start_step();
-        // removes all clauses that are fully made of known cells
-        for (size_t i = 0; i < graph.clause_count; i++) {
-            Clause& clause = *graph.clauses[i];
-            size_t off_mask = (1 << clause.var_count) - 1;
-            size_t on_mask = 0;
-            for (size_t j = 0; j < clause.var_count; j++) {
-                VarValue value = clause.vars[j]->value;
-                if (value == gc_to_vv(1)) {
-                    off_mask &= ~(1 << j);
-                } else if (value == gc_to_vv(2)) {
-                    on_mask |= 1 << j;
-                }
-            }
-            bool is_unsat = true;
-            bool can_imply = false;
-            VarValue* forced_vars = (VarValue*)alloca(clause.var_count * sizeof(size_t));
-            for (size_t i = 0; i < ((1 << clause.var_count) - 1); i++) {
-                if (((i & off_mask) | on_mask) != i) {
-                    continue;
-                }
-                uint64_t* implic_ptr = clause.implication_pointer;
-                for (size_t j = 0; j < clause.var_count; j++) {
-                    ptrdiff_t mul = ((i >> j) & 1) + 1;
-                    
-                }
-                uint64_t data = *clause.implication_pointer;
-            }
-            if (!can_imply) {
-                if (is_unsat) {
-                    contradiction("Clause %zu is UNSAT immediately\n", i);
-                } else {
-                    remove_clause(clause);
-                }
-            }
-        }
+        // // removes all clauses that are fully made of known cells
+        // for (size_t i = 0; i < graph.clause_count; i++) {
+        //     Clause& clause = *graph.clauses[i];
+        //     size_t off_mask = (1 << clause.var_count) - 1;
+        //     size_t on_mask = 0;
+        //     for (size_t j = 0; j < clause.var_count; j++) {
+        //         VarValue value = clause.vars[j]->value;
+        //         if (value == gc_to_vv(1)) {
+        //             off_mask &= ~(1 << j);
+        //         } else if (value == gc_to_vv(2)) {
+        //             on_mask |= 1 << j;
+        //         }
+        //     }
+        //     bool is_unsat = true;
+        //     bool can_imply = false;
+        //     VarValue* forced_vars = (VarValue*)alloca(clause.var_count * sizeof(size_t));
+        //     for (size_t i = 0; i < ((1 << clause.var_count) - 1); i++) {
+        //         if (((i & off_mask) | on_mask) != i) {
+        //             continue;
+        //         }
+        //         uint64_t* implic_ptr = clause.implication_pointer;
+        //         for (size_t j = 0; j < clause.var_count; j++) {
+        //             ptrdiff_t mul = ((i >> j) & 1) + 1;
+
+        //         }
+        //         uint64_t data = *clause.implication_pointer;
+        //     }
+        //     if (!can_imply) {
+        //         if (is_unsat) {
+        //             contradiction("Clause %zu is UNSAT immediately\n", i);
+        //         } else {
+        //             remove_clause(clause);
+        //         }
+        //     }
+        // }
         end_step();
     }
 
