@@ -398,7 +398,7 @@ private:
 
     void check_clause_implications() {
         start_step();
-        // // removes all clauses that are fully made of known cells
+        // // checks implications of clauses and removes them if possible
         // for (size_t i = 0; i < graph.clause_count; i++) {
         //     Clause& clause = *graph.clauses[i];
         //     size_t off_mask = (1 << clause.var_count) - 1;

@@ -2,6 +2,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -103,7 +104,7 @@ Hash hash_all_times(const Grid& grid) {
     return out;
 }
 
-Hash hash_all_times_periodic_with_offset(const ULP& ulp, const Grid& grid, size_t offset, intmax_t dx, intmax_t dy) {
+Hash hash_all_times_periodic_with_offset(const ULP& ulp, const Grid& grid, size_t offset, int64_t dx, int64_t dy) {
     Hash out = HASH_OFFSET;
     // determine x_offset_0 and y_offset_0
     const auto offsets = grid.extract_gen(offset).get_shrink_to_fit_offsets();
@@ -115,8 +116,8 @@ Hash hash_all_times_periodic_with_offset(const ULP& ulp, const Grid& grid, size_
         const auto offsets = t_grid.get_shrink_to_fit_offsets();
         size_t shrink_width = t_grid.width - offsets.left - offsets.right;
         size_t shrink_height = t_grid.height - offsets.top - offsets.bottom;
-        intmax_t x_offset = (intmax_t)offsets.left - (intmax_t)x_offset_0;
-        intmax_t y_offset = (intmax_t)offsets.top - (intmax_t)y_offset_0;
+        int64_t x_offset = (int64_t)offsets.left - (int64_t)x_offset_0;
+        int64_t y_offset = (int64_t)offsets.top - (int64_t)y_offset_0;
         if (fake_t > real_t) {
             x_offset += dx;
             y_offset += dy;
@@ -148,8 +149,8 @@ Hash grid_hash_full(const ULP& ulp, const Grid& grid) {
     Transformations transforms = static_symmetry_to_transforms(symmetry);
     Hash out;
     if (ulp.options.periodic) {
-        intmax_t dx = ulp.options.periodic_dx;
-        intmax_t dy = ulp.options.periodic_dy;
+        int64_t dx = ulp.options.periodic_dx;
+        int64_t dy = ulp.options.periodic_dy;
         out = hash_all_times_periodic(ulp, grid, dx, dy);
         #define add_hash(transform, dx, dy) \
             if (transforms.transform) { \

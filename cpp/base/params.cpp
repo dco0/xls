@@ -6,6 +6,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <array>
 
 
 // basic options
@@ -24,6 +25,10 @@ static constexpr uintmax_t MAX_PREPROCESSING_ITERATIONS = UINTMAX_C(4096);
 
 // for VLS backend, how often to check the time
 static constexpr const uintmax_t CHECK_TIME_EVERY_THIS_MANY_BRANCHES = UINTMAX_C(65536);
+
+// for VLS backend, the type of implication table results
+using ImplicTableResult = std::array<uint64_t, 1>;
+
 
 
 

@@ -153,6 +153,8 @@ struct LookupTableClauseFunc {
 
 struct ClauseFunc {
 
+    size_t number;
+
     enum class Type : uint8_t {
         LOOKUP_TABLE,
     };
@@ -211,7 +213,7 @@ struct Clause {
     size_t number;
     ClauseFunc* func;
     // for VLS backend trust me it needs it for the preprocessor too
-    uint64_t* implication_pointer;
+    ImplicTableResult* implication_pointer;
     size_t var_count;
     Variable* vars[];
 };

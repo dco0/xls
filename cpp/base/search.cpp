@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <stddef.h>
 #include <stdint.h>
+#include <inttypes.h>
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -117,12 +118,12 @@ struct Search {
     size_t start_unknown_vars = 0;
     size_t set_unknown_vars = 0;
 
-    uintmax_t solutions_found = 0;
-    uintmax_t branches = 0;
+    uint64_t solutions_found = 0;
+    uint64_t branches = 0;
 
     Grid max_partial = Grid(0, 0, 0);
-    uintmax_t max_partial_score = 0;
-    uintmax_t last_printed_max_partial_score = 0;
+    uint64_t max_partial_score = 0;
+    uint64_t last_printed_max_partial_score = 0;
 
     double start_time = 0;
     double last_progress_shown_time = 0;
@@ -205,7 +206,7 @@ public:
 
     inline void check_for_new_max_partial(size_t depth) {
         if (solutions_found == 0 && options.show_max_partials) {
-            uintmax_t score = depth;
+            uint64_t score = depth;
             if (score > max_partial_score) {
                 max_partial = ulp.grid;
                 max_partial_score = score;
@@ -218,7 +219,7 @@ public:
             if (solutions_found == 0 && time - last_max_partial_shown_time > options.max_partial_reporting_interval && max_partial_score > last_printed_max_partial_score) {
                 last_progress_shown_time = time;
                 last_printed_max_partial_score = max_partial_score;
-                printf("New max partial (score = %ju):\n", max_partial_score);
+                printf("New max partial (score = %" PRIu64 "):\n", max_partial_score);
                 print_grid_pretty(ulp, max_partial, false);
             }
         }
@@ -226,7 +227,7 @@ public:
 
     void print_max_partial_at_end() {
         if (options.show_max_partials && max_partial_score > 0 && solutions_found == 0) {
-            printf("Max partial (score: %ju):\n", max_partial_score);
+            printf("Max partial (score: %" PRIu64 "):\n", max_partial_score);
             print_grid_pretty(ulp, max_partial, false);
         }
     }

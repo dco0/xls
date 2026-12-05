@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <vector>
 #include <algorithm>
@@ -160,7 +161,7 @@ size_t run_depth(size_t depth) {
         double time = get_time();
         if (time - search->last_progress_shown_time > options->reporting_interval) {
             search->last_progress_shown_time = time;
-            printf("%ju second%s, %zu branch%s, %zu solution%s, progress: ", plural((uintmax_t)(time - search->start_time), "s"), plural(search->branches, "es"), plural(search->solutions_found, "s"));
+            printf("%" PRIu64 " second%s, %" PRIu64 " branch%s, %" PRIu64 " solution%s, progress: ", plural((int64_t)(time - search->start_time), "s"), plural(search->branches, "es"), plural(search->solutions_found, "s"));
             print_progress(stdout);
             real_printf("\n");
         }
@@ -215,7 +216,7 @@ void run_search(void) {
     all_zeros = true;
     run_depth(0);
     double time = get_time() - search->start_time;
-    printf("Search complete, found %ju solution%s in %.6f second%s, %ju branch%s\n", plural(search->solutions_found, "s"), plural(time, "s"), plural(search->branches, "es"));
+    printf("Search complete, found %" PRIu64 " solution%s in %.6f second%s, %" PRIu64 " branch%s\n", plural(search->solutions_found, "s"), plural(time, "s"), plural(search->branches, "es"));
 }
 
 

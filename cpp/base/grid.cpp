@@ -178,7 +178,7 @@ public:
         return data[((t * height) + y) * width + x];
     }
 
-    const GridCell& operator[](size_t t, size_t x, size_t y) const {
+    GridCell operator[](size_t t, size_t x, size_t y) const {
         return data[((t * height) + y) * width + x];
     }
 

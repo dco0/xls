@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <errno.h>
 #include <stdint.h>
+#include <inttypes.h>
 #include <ctype.h>
 #include <string.h>
 #include <stdlib.h>
@@ -91,14 +92,14 @@ struct Options {
     size_t (*search_order_list)[3] = nullptr;
 
     bool periodic = false;
-    intmax_t periodic_dx = 0;
-    intmax_t periodic_dy = 0;
-    uintmax_t periodic_period = 0;
+    int64_t periodic_dx = 0;
+    int64_t periodic_dy = 0;
+    uint64_t periodic_period = 0;
     bool check_early_exhaustion = false;
 
     char* after_rule_text = nullptr;
     bool show_solutions = true;
-    optional<uintmax_t> max_solutions = nullopt;
+    optional<uint64_t> max_solutions = nullopt;
     bool show_max_partials = true;
     double reporting_interval = 1.0;
     double max_partial_reporting_interval = 1.0;
@@ -395,6 +396,7 @@ private:
                 if (read_item("lookup_table")) {
                     size_t len = 1UZ << var_count;
                     ClauseFunc* func = safe_malloc<ClauseFunc>(1, sizeof(ClauseFunc) + len * sizeof(GridCell));
+                    func->number = i;
                     func->type = ClauseFunc::Type::LOOKUP_TABLE;
                     func->var_count = var_count;
                     for (size_t i = 0; i < len; i++) {
@@ -538,9 +540,9 @@ private:
         size_t v_size;
         size_t v_size_2;
         size_t v_size_3;
-        intmax_t v_intmax;
-        intmax_t v_intmax_2;
-        uintmax_t v_uintmax;
+        int64_t v_int64;
+        int64_t v_int64_2;
+        uint64_t v_uint64;
         char v_str[256];
         if (read_line("backend = %255s", v_str)) {
             if (strcmp(v_str, "cnf") == 0) {
@@ -564,11 +566,11 @@ private:
                 item[1] = v_size_2;
                 item[2] = v_size_3;
             }
-        } else if (read_line("periodic = ( %zu , %zu ) c / %zu", &v_intmax, &v_intmax_2, &v_size)) {
+        } else if (read_line("periodic = ( %" SCNi64 " , %" SCNi64 " ) c / %" SCNu64, &v_int64, &v_int64_2, &v_uint64)) {
             options.periodic = true;
-            options.periodic_dx = v_intmax;
-            options.periodic_dy = v_intmax_2;
-            options.periodic_period = v_size;
+            options.periodic_dx = v_int64;
+            options.periodic_dy = v_int64_2;
+            options.periodic_period = v_uint64;
         } else if (read_line("check_early_exhaustion = %i", &v_int)) {
             options.check_early_exhaustion = v_int;
         } else if (read_line("after_rule_text = %255s", v_str)) {
@@ -577,8 +579,8 @@ private:
             strncpy(options.after_rule_text, v_str, len);
         } else if (read_line("show_solutions = %i", &v_int)) {
             options.show_solutions = v_int;
-        } else if (read_line("max_solutions = %zu", &v_uintmax)) {
-            options.max_solutions = v_uintmax;
+        } else if (read_line("max_solutions = %zu", &v_uint64)) {
+            options.max_solutions = v_uint64;
         } else if (read_line("show_max_partials = %i", &v_int)) {
             options.show_max_partials = v_int;
         } else if (read_line("reporting_interval = %lf", &v_double)) {
