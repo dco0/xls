@@ -7,6 +7,7 @@
 #include <inttypes.h>
 #include <string.h>
 #include <stdio.h>
+#include <utility>
 #include <memory>
 #include <array>
 #include <vector>
@@ -81,7 +82,7 @@ public:
         }
         ImplicState out = ImplicState(bits);
         for (size_t i = 0; i < ptr_len; i++) {
-            out[i] = data[i] & other.data[i];
+            out.data[i] = data[i] & other.data[i];
         }
         return out;
     }
@@ -96,22 +97,31 @@ public:
     }
 
     void print() const {
-        printf("Implication state:\n");
-        int k = 0;
-        for (int i = 0; i < 16; i++) {
-            print_line_padding();
-            for (int j = 0; j < 64; j++) {
-                real_printf("%i", (*this)[k]);
-                k++;
+        for (size_t i = 0; i < len; i++) {
+            if (i % 64 == 0) {
+                print_line_padding();
             }
-            real_printf("\n");
+            real_printf("%i", (*this)[i]);
+            if (i % 64 == 63 || i + 1 == len) {
+                real_printf("\n");
+            }
         }
     }
 
     void set_all(int value) {
-        for (size_t i = 0; i < bits; i++) {
-            data[i] = value;
+        uint64_t set_to = value ? UINT64_MAX : 0;
+        for (size_t i = 0; i < ptr_len; i++) {
+            data[i] = set_to;
         }
+    }
+
+    bool is_empty() const {
+        for (size_t i = 0; i < ptr_len; i++) {
+            if (data[i] != 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
 };
@@ -127,9 +137,9 @@ public:
 
 static constexpr int INSTRUCTION_SIZE = 6;
 static constexpr int INSTRUCTION_POS_SIZE = INSTRUCTION_SIZE - 2;
-static constexpr int INSTRUCTION_BIT_MASK = 1 << INSTRUCTION_SIZE;
-static constexpr int INSTRUCTION_POS_BIT_MASK = 1 << INSTRUCTION_POS_SIZE;
-static constexpr int MAX_INSTRUCTIONS_PER_IMPLIC_TABLE_ENTRY_ENTRY = (sizeof(((ImplicTableResult){})[0]) * CHAR_BIT) / INSTRUCTION_SIZE;
+static constexpr int INSTRUCTION_BIT_MASK = (1 << INSTRUCTION_SIZE) - 1;
+static constexpr int INSTRUCTION_POS_BIT_MASK = (1 << INSTRUCTION_POS_SIZE) - 1;
+static constexpr int MAX_INSTRUCTIONS_PER_IMPLIC_TABLE_ENTRY_ENTRY = (sizeof((ImplicTableResult{})[0]) * CHAR_BIT) / INSTRUCTION_SIZE;
 
 struct ClauseFuncImplicData {
 
@@ -153,7 +163,7 @@ struct ClauseFuncImplicData {
         this->bits = bits;
         len = full_state.len;
         // do full state
-        for (int i = 0; i < 1024; i++) {
+        for (size_t i = 0; i < len; i++) {
             if (func.data.lookup_table.table[i] == 1) {
                 full_state[i] = 0;
             } else {
@@ -161,6 +171,10 @@ struct ClauseFuncImplicData {
                 full_state[i] = 1;
             }
         }
+        debug(4, 
+            printf("Implication state for clause func %zu:\n", func.number);
+            full_state.print();
+        );
         // do cell masks
         for (size_t pos = 0; pos < bits; pos++) {
             cell_masks.push_back({
@@ -168,9 +182,7 @@ struct ClauseFuncImplicData {
                 ImplicState(bits),
                 ImplicState(bits),
             });
-            for (int i = 0; i < 3; i++) {
-                cell_masks[pos][i].set_all(1);
-            }
+            cell_masks[pos][0].set_all(1);
             for (size_t i = 0; i < len; i++) {
                 cell_masks[pos][gc_to_vv((i >> pos) & 1)][i] = 1;
             }
@@ -190,6 +202,16 @@ struct ClauseFuncImplicData {
 private:
 
     ImplicTableResult get_implications_for_tr(uint64_t tr, int* cells) {
+        // #define DEBUG_THIS_IMPLICATION_TR 29768
+        #ifdef DEBUG_THIS_IMPLICATION_TR
+        #define test_debug(...) if (tr == DEBUG_THIS_IMPLICATION_TR) { __VA_ARGS__ ; }
+        #else
+        #define test_debug(...)
+        #endif
+        test_debug(
+            printf("Debugging transition %" PRIu64 ":\n", tr);
+            inc_debug_depth();
+        );
         // initialize output
         ImplicTableResult out;
         for (size_t i = 0; i < out.size(); i++) {
@@ -206,44 +228,53 @@ private:
             state &= cell_masks[pos][cells[pos]];
         }
         // fill in the output
-        int len = 0;
+        int out_len = 0;
         int codes_in_current = 0;
-        for (int pos = 0; pos < 10; pos++) {
+        test_debug(
+            printf("Initial state:\n");
+            state.print();
+        );
+        for (size_t pos = 0; pos < bits; pos++) {
             ImplicState& mask_0 = cell_masks[pos][gc_to_vv(0)];
             ImplicState& mask_1 = cell_masks[pos][gc_to_vv(1)];
-            uint64_t any_can_be_0 = 0;
-            uint64_t any_can_be_1 = 0;
-            for (int i = 0; i < 16; i++) {
-                any_can_be_0 |= (state[i] & mask_0[i]);
-                any_can_be_1 |= (state[i] & mask_1[i]);
-            }
-            bool can_be_0 = any_can_be_0 != 0;
-            bool can_be_1 = any_can_be_1 != 0;
+            bool can_be_0 = !(state & mask_0).is_empty();
+            bool can_be_1 = !(state & mask_1).is_empty();
+            test_debug(printf("pos = %zu, can_be_0 = %i, can_be_1 = %i\n", pos, can_be_0, can_be_1));;
             if (!can_be_0 && !can_be_1) {
                 // contradiction
                 out[0] = 1;
+                test_debug(dec_debug_depth());
+                return out;
             } else if (!can_be_0 && can_be_1) {
-                if (codes_in_current > MAX_INSTRUCTIONS_PER_IMPLIC_TABLE_ENTRY_ENTRY) {
-                    len++;
-                    codes_in_current = 0;
-                }
                 if (cells[pos] == VV_UNKNOWN) {
-                    out[len] <<= INSTRUCTION_SIZE;
-                    out[len] |= (gc_to_vv(1) << INSTRUCTION_POS_SIZE) | pos;
+                    if (codes_in_current > MAX_INSTRUCTIONS_PER_IMPLIC_TABLE_ENTRY_ENTRY) {
+                        len++;
+                        codes_in_current = 1;
+                    } else {
+                        codes_in_current++;
+                    }
+                    out[out_len] <<= INSTRUCTION_SIZE;
+                    out[out_len] |= (gc_to_vv(1) << INSTRUCTION_POS_SIZE) | pos;
+                    test_debug(printf("Adding instruction: %zu", (gc_to_vv(1) << INSTRUCTION_POS_SIZE) | pos));
                 }
             } else if (can_be_0 && !can_be_1) {
-                if (codes_in_current > MAX_INSTRUCTIONS_PER_IMPLIC_TABLE_ENTRY_ENTRY) {
-                    len++;
-                    codes_in_current = 0;
-                }
+
                 if (cells[pos] == VV_UNKNOWN) {
-                    out[len] <<= 6;
-                    out[len] |= (gc_to_vv(0) << INSTRUCTION_POS_SIZE) | pos;
+                    if (codes_in_current > MAX_INSTRUCTIONS_PER_IMPLIC_TABLE_ENTRY_ENTRY) {
+                        len++;
+                        codes_in_current = 1;
+                    } else {
+                        codes_in_current++;
+                    }
+                    out[out_len] <<= INSTRUCTION_SIZE;
+                    out[out_len] |= (gc_to_vv(0) << INSTRUCTION_POS_SIZE) | pos;
+                    test_debug(printf("Adding instruction: %zu", (gc_to_vv(1) << INSTRUCTION_POS_SIZE) | pos));
                 }
             } else {
                 // do nothing
             }
         }
+        test_debug(dec_debug_depth());
         return out;
     }
 
@@ -263,12 +294,14 @@ void init_clause_implication_tr(Clause& clause) {
 }
 
 void init_implications() {
+    clause_func_implic_datas.clear();
     for (size_t i = 0; i < graph->func_count; i++) {
         ClauseFunc& func = *graph->funcs[i];
         if (func.type != ClauseFunc::Type::LOOKUP_TABLE) {
             error("VLS backend does not work with non-lookup-table clause funcs");
         }
-        clause_func_implic_datas.push_back(ClauseFuncImplicData(func, func.var_count));
+        ClauseFuncImplicData data = ClauseFuncImplicData(func, func.var_count);
+        clause_func_implic_datas.push_back(std::move(data));
     }
     for (size_t i = 0; i < graph->clause_count; i++) {
         init_clause_implication_tr(*graph->clauses[i]);
