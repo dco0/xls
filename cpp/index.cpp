@@ -72,8 +72,12 @@ int main(int argc, [[maybe_unused]] char** argv) {
     debug(1, search.print_grid(stdout));
     vls::load_search(search);
     vls::init_implications();
-    vls::preprocess();
-    printf("Preprocessing complete: %zu variables, %zu clauses\n", graph.var_count - graph.max_states, graph.clause_count);
+    auto preprocess_data = vls::preprocess();
+    if (preprocess_data.solved) {
+        return 0;
+    }
+    printf("Preprocessing complete in %zu iterations: %zu variables, %zu clauses\n", preprocess_data.iterations, graph.var_count - graph.max_states, graph.clause_count);
     debug(1, search.print_grid(stdout));
     run_search(search);
+    return 0;
 }

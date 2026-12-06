@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <alloca.h>
+#include <algorithm>
 
 #include "../base/params.cpp"
 #include "../base/base.cpp"
@@ -398,41 +399,50 @@ private:
 
     void check_clause_implications() {
         start_step();
-        // // checks implications of clauses and removes them if possible
-        // for (size_t i = 0; i < graph.clause_count; i++) {
-        //     Clause& clause = *graph.clauses[i];
-        //     size_t off_mask = (1 << clause.var_count) - 1;
-        //     size_t on_mask = 0;
-        //     for (size_t j = 0; j < clause.var_count; j++) {
-        //         VarValue value = clause.vars[j]->value;
-        //         if (value == gc_to_vv(1)) {
-        //             off_mask &= ~(1 << j);
-        //         } else if (value == gc_to_vv(2)) {
-        //             on_mask |= 1 << j;
-        //         }
-        //     }
-        //     bool is_unsat = true;
-        //     bool can_imply = false;
-        //     VarValue* forced_vars = (VarValue*)alloca(clause.var_count * sizeof(size_t));
-        //     for (size_t i = 0; i < ((1 << clause.var_count) - 1); i++) {
-        //         if (((i & off_mask) | on_mask) != i) {
-        //             continue;
-        //         }
-        //         uint64_t* implic_ptr = clause.implication_pointer;
-        //         for (size_t j = 0; j < clause.var_count; j++) {
-        //             ptrdiff_t mul = ((i >> j) & 1) + 1;
-
-        //         }
-        //         uint64_t data = *clause.implication_pointer;
-        //     }
-        //     if (!can_imply) {
-        //         if (is_unsat) {
-        //             contradiction("Clause %zu is UNSAT immediately\n", i);
-        //         } else {
-        //             remove_clause(clause);
-        //         }
-        //     }
-        // }
+        size_t max_vars_in_clause = 0;
+        for (size_t i = 0; i < ulp.graph->func_count; i++) {
+            max_vars_in_clause = std::max(max_vars_in_clause, ulp.graph->funcs[i]->var_count);
+        }
+        VarValue* forced_vars = safe_malloc<VarValue>(max_vars_in_clause);
+        // checks implications of clauses and removes them if possible
+        for (size_t i = 0; i < graph.clause_count; i++) {
+            Clause& clause = *graph.clauses[i];
+            bool is_unsat = true;
+            bool can_imply = false;
+            for (size_t mask = 0; mask < ((1 << clause.var_count) - 1); mask++) {
+                ImplicTableResult* implic_ptr = get_implication_pointer_for_clause_func(clause.func);
+                bool found = false;
+                for (size_t j = 0; j < clause.var_count; j++) {
+                    VarValue forced_value = clause.vars[j]->value;
+                    VarValue value = gc_to_vv(((mask >> j) & 1));
+                    if (forced_value != VV_UNKNOWN && forced_value != value) {
+                        found = true;
+                        break;
+                    }
+                    implic_ptr += value * POWERS_OF_3[j];
+                }
+                if (found) {
+                    continue;
+                }
+                ImplicTableResult code = *implic_ptr;
+                if (code[0] != 0) {
+                    can_imply = true;
+                }
+                if (code[0] != 1) {
+                    is_unsat = false;
+                }
+            }
+            if (!can_imply) {
+                if (is_unsat) {
+                    contradiction("Clause %zu is UNSAT immediately\n", i);
+                } else {
+                    remove_clause(clause);
+                    // so we don't skip one because remove_clause shifts them all backward
+                    i--;
+                }
+            }
+        }
+        safe_free(forced_vars);
         end_step();
     }
 
@@ -451,6 +461,8 @@ private:
                 if (x == y) {
                     debug(2, printf("Match found: clause %zu is equal to clause %zu with no transformation\n", x.get_number(), y.get_number()));
                     remove_clause(y.real_clause);
+                    // so we don't skip one because remove_clause shifts them all backward
+                    i--;
                     continue;
                 } else if (x.eq_except_for<&PreClause::next>(y)) {
                     debug(2, printf("Match found: clause %zu has same next as clause %zu with no transformation\n", x.get_number(), y.get_number()));
@@ -464,6 +476,8 @@ private:
                         if (x == y2) { \
                             debug(2, printf("Match found: clause %zu is equal to clause %zu with transformation "#transform"\n", x.get_number(), y2.get_number())); \
                             remove_clause(y2.real_clause); \
+                            /* so we don't skip one because remove_clause shifts them all backward */ \
+                            i--; \
                             continue; \
                         } else if (x.eq_except_for<&PreClause::next>(y2)) { \
                             debug(2, printf("Match found: clause %zu has same next as clause %zu with transformation "#transform"\n", x.get_number(), y2.get_number())); \
@@ -489,14 +503,19 @@ private:
 
 public:
 
-    // returns whether it was solved in preprocessing
-    bool preprocess() {
+    struct Result {
+        bool solved;
+        size_t iterations;
+    };
+
+    Result preprocess() {
         debug(2,
             printf("Preprocessing\n");
         );
         bool found = false;
-        for (size_t i = 0; i < MAX_PREPROCESSING_ITERATIONS; i++) {
-            debug(2, printf("Running preprocessing iteration %zu\n", i));
+        size_t iterations = 1;
+        for (; iterations < MAX_PREPROCESSING_ITERATIONS; iterations++) {
+            debug(2, printf("Running preprocessing iteration %zu\n", iterations));
             changes_made = false;
             inc_debug_depth();
             normalize();
@@ -517,20 +536,24 @@ public:
         if (!found) {
             unexpected_error("Preprocessing did not finish");
         }
+        bool solved = false;
         if (graph.var_count <= graph.max_states) {
+            solved = true;
             solutions::check(*search, true);
-            return true;
         }
         // move back the stack pointer to save space
         current_stack.len = 0;
-        return false;
+        return {
+            .solved = solved,
+            .iterations = iterations,
+        };
     }
 
 };
 
-static void preprocess() {
+static auto preprocess() {
     Preprocessor value = Preprocessor(search->ulp);
-    value.preprocess();
+    return value.preprocess();
 }
 
 

@@ -284,13 +284,17 @@ private:
 // the full implication state for each clause func
 static std::vector<ClauseFuncImplicData> clause_func_implic_datas;
 
+ImplicTableResult* get_implication_pointer_for_clause_func(ClauseFunc* func) {
+    return clause_func_implic_datas[func->number].implication_table.get();
+}
+
 void init_clause_implication_tr(Clause& clause) {
-    ClauseFuncImplicData& data = clause_func_implic_datas[clause.func->number];
-    clause.implication_pointer = data.implication_table.get();
+    ImplicTableResult* base_pointer = get_implication_pointer_for_clause_func(clause.func);
+    clause.implication_pointer = base_pointer;
     for (size_t i = 0; i < clause.var_count; i++) {
         clause.implication_pointer += clause.vars[i]->value * POWERS_OF_3[i];
     }
-    debug(4, printf("Implication transition for clause %zu: %ti\n", clause.number, clause.implication_pointer - data.implication_table.get()));
+    debug(4, printf("Implication transition for clause %zu: %ti\n", clause.number, clause.implication_pointer - base_pointer));
 }
 
 void init_implications() {
@@ -361,7 +365,7 @@ bool set_variable_and_propagate(Variable& var, VarValue value, bool is_explicit)
 inline bool check_clause_implications(Clause& clause) {
     ImplicTableResult full_code = *clause.implication_pointer;
     debug(4,
-        printf("Implication for clause %zu: transition = %ti, code = ", clause.number, clause.implication_pointer - clause_func_implic_datas[clause.func->number].implication_table.get());
+        printf("Implication for clause %zu: transition = %ti, code = ", clause.number, clause.implication_pointer - get_implication_pointer_for_clause_func(clause.func));
         for (size_t i = 0; i < full_code.size(); i++) {
             real_printf("%" PRIu64, full_code[i]);
             if (i != full_code.size() - 1) {
