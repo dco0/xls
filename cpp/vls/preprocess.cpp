@@ -158,11 +158,13 @@ public:
 
 private:
 
+    size_t current_iteration;
+
     const char* current_step;
 
     [[noreturn]] void contradiction(const char* format, ...) {
         search->print_grid(stdout);
-        real_printf("Contradiction found in preprocessing (in step %s):\n", current_step);
+        real_printf("Contradiction found in preprocessing (in step %s in iteration %zu):\n", current_step, current_iteration);
         va_list args;
         va_start(args, format);
         vprintf(format, args);
@@ -347,19 +349,19 @@ private:
             if (var.value != VV_UNKNOWN) {
                 continue;
             }
-            bool can_be_0 = internal_check_implications(var, gc_to_vv(0));
-            bool can_be_1 = internal_check_implications(var, gc_to_vv(1));
+            bool can_be_0 = internal_check_implications(var, 1);
+            bool can_be_1 = internal_check_implications(var, 2);
             debug(2, printf("Implications for variable %zu: can_be_0 = %i, can_be_1 = %i\n", var.number, can_be_0, can_be_1));
             if (!can_be_0 && !can_be_1) {
                 contradiction("Variable %zu is unsettable\n", var.number);
             } else if (!can_be_0 && can_be_1) {
                 changes_made = true;
-                set_variable_and_propagate(var, gc_to_vv(1), true);
+                set_variable_and_propagate(var, 2, true);
                 // reset the stack length to fix dangling pointers caused by set_variable and save space
                 current_stack.len = 0;
             } else if (can_be_0 && !can_be_1) {
                 changes_made = true;
-                set_variable_and_propagate(var, gc_to_vv(0), true);
+                set_variable_and_propagate(var, 1, true);
                 // reset the stack length to fix dangling pointers caused by set_variable and save space
                 current_stack.len = 0;
             } else {
@@ -397,16 +399,33 @@ private:
         end_step();
     }
 
+
     void check_clause_implications() {
         start_step();
         size_t max_vars_in_clause = 0;
         for (size_t i = 0; i < ulp.graph->func_count; i++) {
             max_vars_in_clause = std::max(max_vars_in_clause, ulp.graph->funcs[i]->var_count);
         }
-        VarValue* forced_vars = safe_malloc<VarValue>(max_vars_in_clause);
+        enum ForcedVarState {
+            UNSET,
+            EXPECTED_TO_BE,
+            CANNOT_BE_SET,
+        };
+        struct ForcedVarData {
+            ForcedVarState state;
+            VarValue expected_value;
+        };
+        ForcedVarData* forced_vars = safe_malloc<ForcedVarData>(max_vars_in_clause);
         // checks implications of clauses and removes them if possible
         for (size_t i = 0; i < graph.clause_count; i++) {
             Clause& clause = *graph.clauses[i];
+            // reset the forced var data
+            for (size_t i = 0; i < max_vars_in_clause; i++) {
+                ForcedVarData& data = forced_vars[i];
+                data.state = ForcedVarState::UNSET;
+            }
+            // go through each possible assignment (mask) of the clause
+            // set the forced vars and the is_unsat and can_imply variables
             bool is_unsat = true;
             bool can_imply = false;
             for (size_t mask = 0; mask < ((1 << clause.var_count) - 1); mask++) {
@@ -414,7 +433,7 @@ private:
                 bool found = false;
                 for (size_t j = 0; j < clause.var_count; j++) {
                     VarValue forced_value = clause.vars[j]->value;
-                    VarValue value = gc_to_vv(((mask >> j) & 1));
+                    VarValue value = (((mask >> j) & 1)) + 1;
                     if (forced_value != VV_UNKNOWN && forced_value != value) {
                         found = true;
                         break;
@@ -424,12 +443,37 @@ private:
                 if (found) {
                     continue;
                 }
-                ImplicTableResult code = *implic_ptr;
-                if (code[0] != 0) {
+                ImplicTableResult full_code = *implic_ptr;
+                if (full_code[0] != 0) {
                     can_imply = true;
                 }
-                if (code[0] != 1) {
+                if (full_code[0] == 1) {
+                    continue;
+                } else {
                     is_unsat = false;
+                }
+                // read the bytecode to determine changes to the forced vars
+                for (size_t k = 0; k < full_code.size(); k++) {
+                    uint64_t code = full_code[k];
+                    while (code != 0) {
+                        int instruction = code & INSTRUCTION_BIT_MASK;
+                        int cell_pos = instruction & INSTRUCTION_POS_BIT_MASK;
+                        VarValue value = instruction >> INSTRUCTION_POS_SIZE;
+                        ForcedVarData& data = forced_vars[cell_pos];
+                        if (data.state == UNSET) {
+                            data.state = EXPECTED_TO_BE;
+                            data.expected_value = value;
+                        } else if (data.state == EXPECTED_TO_BE) {
+                            if (data.expected_value == value) {
+                                // do nothing
+                            } else {
+                                data.state = CANNOT_BE_SET;
+                            }
+                        } else if (data.state == CANNOT_BE_SET) {
+                            // do nothing
+                        }
+                        code >>= INSTRUCTION_SIZE;
+                    }
                 }
             }
             if (!can_imply) {
@@ -439,6 +483,14 @@ private:
                     remove_clause(clause);
                     // so we don't skip one because remove_clause shifts them all backward
                     i--;
+                }
+            } else {
+                for (size_t cell_pos = 0; cell_pos < clause.var_count; cell_pos++) {
+                    ForcedVarData& data = forced_vars[cell_pos];
+                    if (data.state == EXPECTED_TO_BE) {
+                        Variable& var = *clause.vars[cell_pos];
+                        set_variable_and_propagate(var, data.expected_value, true);
+                    }
                 }
             }
         }
@@ -516,6 +568,7 @@ public:
         size_t iterations = 1;
         for (; iterations < MAX_PREPROCESSING_ITERATIONS; iterations++) {
             debug(2, printf("Running preprocessing iteration %zu\n", iterations));
+            current_iteration = iterations;
             changes_made = false;
             inc_debug_depth();
             normalize();
@@ -528,6 +581,7 @@ public:
             merge_duplicate_or_similar_clauses();
             normalize();
             dec_debug_depth();
+            search->reset_unknown_var_counts();
             if (!changes_made) {
                 found = true;
                 break;

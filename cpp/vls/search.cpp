@@ -174,11 +174,11 @@ size_t run_depth(size_t depth) {
         return out == 0 ? 0 : out - 1;
     }
     // VarValue value = options->initial_value;
-    VarValue value = gc_to_vv(1);
+    VarValue value = 2;
     for (int i = 0; i < 2; i++) {
         debug(3, printf("Attempting to set variable %zu to %i (prev_value = %i)\n", var.number, value, var.value));
         bool prev_all_zeros = all_zeros;
-        if (value != gc_to_vv(0)) {
+        if (value != 1) {
             all_zeros = false;
         }
         progress.push_back(i);
@@ -202,7 +202,7 @@ size_t run_depth(size_t depth) {
             return out - 1;
         }
         all_zeros = prev_all_zeros;
-        value = gc_to_vv((vv_to_gc(value) + 1) % graph->max_states);
+        value = (((value - 1) + 1) % graph->max_states) + 1;
     }
     dec_debug_depth();
     return 0;

@@ -16,18 +16,10 @@
 
 
 void run_search(Search& search) {
-    ULP& ulp = search.ulp;
-    Graph& graph = *ulp.graph;
     Options& options = search.options;
     search.branches = 0;
     search.solutions_found = 0;
-    search.set_unknown_vars = 0;
-    search.start_unknown_vars = 0;
-    for (size_t i = 0; i < graph.var_count; i++) {
-        if (!graph.vars[i]->is_known()) {
-            search.start_unknown_vars++;
-        }
-    }
+    search.reset_unknown_var_counts();
     double time = get_time();
     search.start_time = time;
     search.last_progress_shown_time = time;
@@ -70,13 +62,18 @@ int main(int argc, [[maybe_unused]] char** argv) {
     fclose(file);
     printf("Loaded search: %zu variables, %zu clauses\n", graph.var_count - graph.max_states, graph.clause_count);
     debug(1, search.print_grid(stdout));
-    vls::load_search(search);
-    vls::init_implications();
-    auto preprocess_data = vls::preprocess();
-    if (preprocess_data.solved) {
-        return 0;
+    search.reset_unknown_var_counts();
+    if (ulp.graph->max_states == 2) {
+        vls::load_search(search);
+        vls::init_implications();
+        auto preprocess_data = vls::preprocess();
+        if (preprocess_data.solved) {
+            return 0;
+        }
+        printf("Preprocessing complete in %zu iterations: %zu variables, %zu clauses\n", preprocess_data.iterations, graph.var_count - graph.max_states, graph.clause_count);
+    } else {
+        printf("Did not run preprocessor because there are more than 2 states\n");
     }
-    printf("Preprocessing complete in %zu iterations: %zu variables, %zu clauses\n", preprocess_data.iterations, graph.var_count - graph.max_states, graph.clause_count);
     debug(1, search.print_grid(stdout));
     run_search(search);
     return 0;

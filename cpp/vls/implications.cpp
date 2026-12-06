@@ -184,7 +184,7 @@ struct ClauseFuncImplicData {
             });
             cell_masks[pos][0].set_all(1);
             for (size_t i = 0; i < len; i++) {
-                cell_masks[pos][gc_to_vv((i >> pos) & 1)][i] = 1;
+                cell_masks[pos][((i >> pos) & 1) + 1][i] = 1;
             }
         }
         // do implication table
@@ -235,8 +235,8 @@ private:
             state.print();
         );
         for (size_t pos = 0; pos < bits; pos++) {
-            ImplicState& mask_0 = cell_masks[pos][gc_to_vv(0)];
-            ImplicState& mask_1 = cell_masks[pos][gc_to_vv(1)];
+            ImplicState& mask_0 = cell_masks[pos][1];
+            ImplicState& mask_1 = cell_masks[pos][2];
             bool can_be_0 = !(state & mask_0).is_empty();
             bool can_be_1 = !(state & mask_1).is_empty();
             test_debug(printf("pos = %zu, can_be_0 = %i, can_be_1 = %i\n", pos, can_be_0, can_be_1));;
@@ -254,11 +254,10 @@ private:
                         codes_in_current++;
                     }
                     out[out_len] <<= INSTRUCTION_SIZE;
-                    out[out_len] |= (gc_to_vv(1) << INSTRUCTION_POS_SIZE) | pos;
-                    test_debug(printf("Adding instruction: %zu", (gc_to_vv(1) << INSTRUCTION_POS_SIZE) | pos));
+                    out[out_len] |= (2 << INSTRUCTION_POS_SIZE) | pos;
+                    test_debug(printf("Adding instruction: %zu", (2 << INSTRUCTION_POS_SIZE) | pos));
                 }
             } else if (can_be_0 && !can_be_1) {
-
                 if (cells[pos] == VV_UNKNOWN) {
                     if (codes_in_current > MAX_INSTRUCTIONS_PER_IMPLIC_TABLE_ENTRY_ENTRY) {
                         len++;
@@ -267,8 +266,8 @@ private:
                         codes_in_current++;
                     }
                     out[out_len] <<= INSTRUCTION_SIZE;
-                    out[out_len] |= (gc_to_vv(0) << INSTRUCTION_POS_SIZE) | pos;
-                    test_debug(printf("Adding instruction: %zu", (gc_to_vv(1) << INSTRUCTION_POS_SIZE) | pos));
+                    out[out_len] |= (1 << INSTRUCTION_POS_SIZE) | pos;
+                    test_debug(printf("Adding instruction: %zu", (1 << INSTRUCTION_POS_SIZE) | pos));
                 }
             } else {
                 // do nothing
@@ -383,8 +382,8 @@ inline bool check_clause_implications(Clause& clause) {
         while (code != 0) {
             int instruction = code & INSTRUCTION_BIT_MASK;
             int cell_pos = instruction & INSTRUCTION_POS_BIT_MASK;
+            VarValue value = instruction >> INSTRUCTION_POS_SIZE;
             Variable& var = *clause.vars[cell_pos];
-            VarValue value = (VarValue)(instruction >> INSTRUCTION_POS_SIZE);
             if (!set_variable_and_propagate(var, value, false)) {
                 return false;
             }

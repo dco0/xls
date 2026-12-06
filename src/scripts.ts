@@ -306,7 +306,7 @@ const SYMBOLS = new Set([
     // unary operators
     '+', '-', '~', '!', '%', '&', '*',
     // arithmetic binary operators
-    '+', '-', '*', '/', '%', '<<', '>>', '&', '^', '|', '..', '..=',
+    '+', '-', '*', '/', '%', '<<', '>>', '&', '^', '|', '..<', '..=',
     // boolean binary operators
     '<', '<=', '>', '>=', '==', '!=', '&&', '||', '^^', '??', '?', ':',
     // assignment operators
@@ -326,6 +326,9 @@ const BINARY_OPERATORS = new Set([
     '=',
 ] as const);
 type BinaryOperator = typeof BINARY_OPERATORS extends Set<infer T> ? T : never;
+
+const RANGE_OPERATORS = new Set(['..<', '..='] as const);
+type RangeOperator = typeof RANGE_OPERATORS extends Set<infer T> ? T : never;
 
 
 const EOF = Symbol('EOF');
@@ -946,19 +949,19 @@ class XLSScriptParser {
     }
 
     rangeExpression(): Expression {
-        let op: SymbolToken<'..' | '..='>;
+        let op: SymbolToken<RangeOperator>;
         let start: Expression | undefined;
         let end: Expression | undefined;
-        if (this.match(['..', '..='])) {
-            op = this.advance<'..' | '..='>();
+        if (this.match(RANGE_OPERATORS)) {
+            op = this.advance<RangeOperator>();
             start = undefined;
             end = this.unaryExpression();
         } else {
             start = this.unaryExpression();
-            if (!this.match(['..', '..='])) {
+            if (!this.match(RANGE_OPERATORS)) {
                 return start;
             }
-            op = this.advance<'..' | '..='>();
+            op = this.advance<RangeOperator>();
             end = this.try(this.unaryExpression);
         }
         let isInclusive = op.value === '..=';

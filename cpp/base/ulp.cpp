@@ -377,7 +377,7 @@ private:
             for (size_t i = 0; i < graph.max_states; i++) {
                 Variable* var = safe_malloc<Variable>(1, sizeof(Variable));
                 var->number = i;
-                var->value = gc_to_vv(i);
+                var->value = i + 1;
                 var->use_count = 0;
                 graph.vars[i] = var;
             }

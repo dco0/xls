@@ -158,7 +158,7 @@ private:
                 }
             #endif
         } else {
-            out[0] = ".oBCDEFGHIJKLMNOPQRSTUVWXYZ"[vv_to_gc(value)];
+            out[0] = ".oBCDEFGHIJKLMNOPQRSTUVWXYZ"[value - 1];
             out[1] = '\0';
         }
     }
@@ -200,6 +200,16 @@ public:
                 fprintf(stream, "!\n");
             } else {
                 fprintf(stream, "$ %zub\n", t + 1);
+            }
+        }
+    }
+
+    void reset_unknown_var_counts() {
+        set_unknown_vars = 0;
+        start_unknown_vars = 0;
+        for (size_t i = 0; i < ulp.graph->var_count; i++) {
+            if (!ulp.graph->vars[i]->is_known()) {
+                start_unknown_vars++;
             }
         }
     }
