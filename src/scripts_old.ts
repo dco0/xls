@@ -1,6 +1,6 @@
 
-import {LifewebError, IdentityPattern, MAPPattern, MAPB0Pattern, createPattern} from '../lifeweb/lib/core/index.js';
-import {XLSError, Cell, OFF, ON, ClauseFunc, Coord, GridCell, GridLike, Grid, GridSlice, ULP} from './base.js';
+import {LifewebError, IdentityPattern, MAPPattern, MAPB0Pattern, createPattern} from './lifeweb/src/core/index.js';
+import {XLSError, Cell, OFF, ON, ClauseFunc, Coord, GridLike, Grid, GridSlice, ULP} from './base.js';
 
 
 interface Position {
@@ -439,8 +439,8 @@ type MemberExpression = ObjWithPos & {type: 'member-expression', value: Expressi
 type UnaryExpression = ObjWithPos & {type: 'unary-expression', op: UnaryOperator, value: Expression};
 type RangeExpression = ObjWithPos & {type: 'range-expression', isInclusive: boolean, start: Expression | undefined, end: Expression | undefined};
 type BinaryExpression = ObjWithPos & {type: 'binary-expression', op: BinaryOperator, left: Expression, right: Expression};
-type FullCellSpecifierExpressionPart = ObjWithPos & {type: 'full-state-specifier-expression-part', isRelative: boolean, gens: Expression, value: Expression};
-type FullCellSpecifierExpression = ObjWithPos & {type: 'full-state-specifier-expression', parts: FullCellSpecifierExpressionPart[]};
+type FullCellSpecifierExpressionPart = ObjWithPos & {type: 'full-cell-specifier-expression-part', isRelative: boolean, gens: Expression, value: Expression};
+type FullCellSpecifierExpression = ObjWithPos & {type: 'full-cell-specifier-expression', parts: FullCellSpecifierExpressionPart[]};
 type ConditionalExpression = ObjWithPos & {type: 'conditional-expression', condition: Expression, ifTrue: Expression, ifFalse: Expression};
 type Expression = IdentifierExpression | SimpleLiteralExpression | CellLiteralExpression | VectorLiteralExpression | FunctionCallExpression | MemberExpression | UnaryExpression | RangeExpression | BinaryExpression | FullCellSpecifierExpression | ConditionalExpression;
 type AnyExpressionNode = Expression | FullCellSpecifierExpressionPart;
@@ -1097,7 +1097,7 @@ class XLSScriptParser {
         let gens = this.rangeExpression();
         let colon = this.eat(':');
         let value = this.defaultToExpression();
-        return {pos: colon.pos, type: 'full-state-specifier-expression-part', isRelative, gens, value};
+        return {pos: colon.pos, type: 'full-cell-specifier-expression-part', isRelative, gens, value};
     }
 
     fullCellSpecifierExpression(): Expression {
@@ -1128,7 +1128,7 @@ class XLSScriptParser {
                 break;
             }            
         }
-        return {pos, type: 'full-state-specifier-expression', parts};
+        return {pos, type: 'full-cell-specifier-expression', parts};
     }
 
     conditionalExpression(): Expression {
@@ -2059,7 +2059,7 @@ class XLSScriptRunner {
             return this.rangeExpression(node);
         } else if (node.type === 'binary-expression') {
             return this.binaryExpression(node);
-        } else if (node.type === 'full-state-specifier-expression') {
+        } else if (node.type === 'full-cell-specifier-expression') {
             return this.fullCellSpecifierExpression(node);
         } else if (node.type === 'conditional-expression') {
             if (valueIsTruthy(this.expression(node.condition))) {

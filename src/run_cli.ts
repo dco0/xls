@@ -6,7 +6,7 @@ import {execSync} from 'node:child_process';
 import {parseSpeed} from '../lifeweb/lib/index.js';
 
 import {XLSError, ULP} from './base.js';
-import {runScript, runScriptFromFile} from './scripts.js';
+import {runScript, runScriptFromFile} from './scripts_old.js';
 import {periodicMode} from './modes.js';
 
 

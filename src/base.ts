@@ -1,10 +1,44 @@
 
+import {MAPPattern, MAPB0Pattern, createPattern} from './lifeweb/src/index.js';
+
 
 export class XLSError extends Error {
 
     name: string = 'XLSError';
     [Symbol.toStringTag]: string = 'XLSError';
 
+}
+
+
+export function isStrictEqualRecursive(x: unknown, y: unknown): x is typeof y {
+    if (!(x && typeof x === 'object' && y && typeof y === 'object')) {
+        return x === y;
+    } else if (Array.isArray(x)) {
+        if (!(Array.isArray(y) && x.length === y.length)) {
+            return false;
+        }
+        for (let i = 0; i < x.length; i++) {
+            if (!isStrictEqualRecursive(x[i], y[i])) {
+                return false;
+            }
+        }
+        return true;
+    } else {
+        if (!(Object.getPrototypeOf(x) === Object.getPrototypeOf(y))) {
+            return false;
+        }
+        let xKeys = Reflect.ownKeys(x).sort();
+        let yKeys = Reflect.ownKeys(y).sort();
+        if (JSON.stringify(xKeys) !== JSON.stringify(yKeys)) {
+            return false;
+        }
+        for (let key of xKeys) {
+            if (!isStrictEqualRecursive((x as any)[key], (y as any)[key])) {
+                return false;
+            }
+        }
+        return true;
+    }
 }
 
 
@@ -50,15 +84,17 @@ export class Clause {
 
     func: ClauseFunc;
     data: Cell[];
+    cellPos: Coord | undefined;
 
-    constructor(ulp: ULP, func: ClauseFunc, data: number[]) {
+    constructor(ulp: ULP, func: ClauseFunc, data: number[], cellPos?: Coord) {
         this.ulp = ulp;
         this.func = func;
         this.data = data;
+        this.cellPos = cellPos;
     }
 
     toString(): string {
-        return `${this.ulp.funcs.indexOf(this.func)} ${this.data.length} ${this.data.join(' ')}`;
+        return `${this.ulp.clauseFuncs.indexOf(this.func)} ${this.data.length} ${this.data.join(' ')}`;
     }
 
     copy(ulp?: ULP, func?: LookupTableClauseFunc): Clause {
@@ -110,55 +146,34 @@ export class Coord implements CoordLike {
 }
 
 
-export class GridCell {
-
-    value: Cell;
-    func: ClauseFunc | undefined;
-
-    constructor(value: Cell, func: ClauseFunc | undefined) {
-        this.value = value;
-        this.func = func;
-    }
-
-    copy(): GridCell {
-        return new GridCell(this.value, this.func);
-    }
-
-    eq(other: GridCell): boolean {
-        return this.value === other.value && this.func === other.func;
-    }
-
-}
-
-
-export interface GridLike {
+export interface GridLike<T = Cell> {
 
     width: number;
     height: number;
     gens: number;
 
-    data: GridCell[][][];
+    data: T[][][];
 
-    eq(other: GridLike): boolean;
+    eq(other: GridLike<T>): boolean;
 
-    copy(): GridLike;
+    copy(): GridLike<T>;
 
     isInBounds(t: number, x: number, y: number): boolean;
     isInBounds(x: number, y: number): boolean;
     isInBounds(coord: CoordLike): boolean;
 
-    get(t: number, x: number, y: number): GridCell;
-    get(coord: CoordLike): GridCell;
+    get(t: number, x: number, y: number): T;
+    get(coord: CoordLike): T;
 
-    getAllowOOB(t: number, x: number, y: number): GridCell | undefined;
-    getAllowOOB(coord: CoordLike): GridCell | undefined;
+    getAllowOOB(t: number, x: number, y: number): T | undefined;
+    getAllowOOB(coord: CoordLike): T | undefined;
 
-    set(t: number, x: number, y: number, value: GridCell): void;
-    set(pos: CoordLike, value: GridCell): void;
+    set(t: number, x: number, y: number, value: T): void;
+    set(pos: CoordLike, value: T): void;
 
-    entries(): IterableIterator<[Coord, GridCell]>;
+    entries(): IterableIterator<[Coord, T]>;
     coords(): IterableIterator<Coord>;
-    cells(): IterableIterator<GridCell>;
+    values(): IterableIterator<T>;
 
     flipHorizontal(): void;
     flipVertical(): void;
@@ -171,24 +186,38 @@ export interface GridLike {
 }
 
 
-export class Grid implements GridLike {
+export class Grid<T> implements GridLike<T> {
 
     width: number = 0;
     height: number = 0;
-    gens: number = 0;
+    gens: number = 1;
 
-    data: GridCell[][][] = [];
+    data: T[][][] = [[]];
     
-    eq(other: GridLike): boolean {
-        return this === other;
+    eq(other: GridLike<T>): boolean {
+        if (!(this.width === other.width && this.height === other.height && this.gens === other.gens)) {
+            return false;
+        }
+        let thisData = this.data;
+        let otherData = other.data;
+        for (let t = 0; t < this.gens; t++) {
+            for (let y = 0; y < this.height; y++) {
+                for (let x = 0; x < this.height; x++) {
+                    if (!isStrictEqualRecursive(thisData[t][y][x], otherData[t][y][x])) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
-    copy(): Grid {
-        let out = new Grid();
+    copy(): Grid<T> {
+        let out = new Grid<T>();
         out.width = this.width;
         out.height = this.height;
         out.gens = this.gens;
-        out.data = this.data.map(layer => layer.map(row => row.map(cell => cell.copy())));
+        out.data = this.data.map(layer => layer.map(row => row.slice()));
         return out;
     }
 
@@ -215,9 +244,9 @@ export class Grid implements GridLike {
         return t >= 0 && t < this.gens && x >= 0 && x < this.width && y >= 0 && y < this.height;
     }
 
-    get(t: number, x: number, y: number): GridCell;
-    get(coord: CoordLike): GridCell;
-    get(_t: number | CoordLike, _x?: number, _y?: number): GridCell {
+    get(t: number, x: number, y: number): T;
+    get(coord: CoordLike): T;
+    get(_t: number | CoordLike, _x?: number, _y?: number): T {
         let t: number;
         let x: number;
         let y: number;
@@ -236,9 +265,9 @@ export class Grid implements GridLike {
         return this.data[t][y][x];
     }
 
-    getAllowOOB(t: number, x: number, y: number): GridCell | undefined;
-    getAllowOOB(coord: CoordLike): GridCell | undefined;
-    getAllowOOB(_t: number | CoordLike, _x?: number, _y?: number): GridCell | undefined {
+    getAllowOOB(t: number, x: number, y: number): T | undefined;
+    getAllowOOB(coord: CoordLike): T | undefined;
+    getAllowOOB(_t: number | CoordLike, _x?: number, _y?: number): T | undefined {
         let t: number;
         let x: number;
         let y: number;
@@ -258,10 +287,10 @@ export class Grid implements GridLike {
         }
     }
 
-    set(t: number, x: number, y: number, value: GridCell): void;
-    set(pos: CoordLike, value: GridCell): void;
-    set(_t: number | CoordLike, _x: number | GridCell, _y?: number, _value?: GridCell): void {
-        let value: GridCell;
+    set(t: number, x: number, y: number, value: T): void;
+    set(pos: CoordLike, value: T): void;
+    set(_t: number | CoordLike, _x: number | T, _y?: number, _value?: T): void {
+        let value: T;
         let t: number;
         let x: number;
         let y: number;
@@ -269,12 +298,12 @@ export class Grid implements GridLike {
             t = _t.t;
             x = _t.x;
             y = _t.y;
-            value = _x as GridCell;
+            value = _x as T;
         } else {
             t = _t;
             x = _x as number;
             y = _y as number;
-            value = _value as GridCell;
+            value = _value as T;
         }
         if (!this.isInBounds(t, x, y)) {
             throw new Error(`Out of bounds set: t = ${t}, x = ${x}, y = ${y}`);
@@ -282,7 +311,7 @@ export class Grid implements GridLike {
         this.data[t][y][x] = value;
     }
 
-    entries(): IterableIterator<[Coord, GridCell]> {
+    entries(): IterableIterator<[Coord, T]> {
         let t = 0;
         let x = 0;
         let y = 0;
@@ -296,7 +325,7 @@ export class Grid implements GridLike {
                     return {done: true, value: undefined};
                 }
                 let pos = new Coord(t, x, y);
-                let out: IteratorResult<[Coord, GridCell]> = {done: false, value: [pos, this.get(pos)]};
+                let out: IteratorResult<[Coord, T]> = {done: false, value: [pos, this.get(pos)]};
                 x++;
                 if (x >= this.width) {
                     x = 0;
@@ -339,7 +368,7 @@ export class Grid implements GridLike {
         };
     }
 
-    cells(): IterableIterator<GridCell> {
+    values(): IterableIterator<T> {
         let t = 0;
         let x = 0;
         let y = 0;
@@ -352,7 +381,7 @@ export class Grid implements GridLike {
                 if (t >= this.gens) {
                     return {done: true, value: undefined};
                 }
-                let out: IteratorResult<GridCell> = {done: false, value: this.get(t, x, y)};
+                let out: IteratorResult<T> = {done: false, value: this.get(t, x, y)};
                 x++;
                 if (x >= this.width) {
                     x = 0;
@@ -367,7 +396,7 @@ export class Grid implements GridLike {
         };
     }
 
-    expand({top = 0, bottom = 0, left = 0, right = 0, start = 0, end = 0}: {top?: number, bottom?: number, left?: number, right?: number, start?: number, end?: number}, value: GridCell | (() => GridCell)): void {
+    expand({top = 0, bottom = 0, left = 0, right = 0, start = 0, end = 0}: {top?: number, bottom?: number, left?: number, right?: number, start?: number, end?: number}, value: T | (() => T)): void {
         let newWidth = this.width + left + right;
         let newHeight = this.height + top + bottom;
         let newGens = this.gens + start + end;
@@ -376,44 +405,44 @@ export class Grid implements GridLike {
         for (let layer of this.data) {
             for (let row of layer) {
                 for (let x = 0; x < left; x++) {
-                    row.unshift(typeof value === 'function' ? value() : value.copy());
+                    row.unshift(typeof value === 'function' ? (value as (() => T))() : value);
                 }
                 for (let x = 0; x < right; x++) {
-                    row.push(typeof value === 'function' ? value() : value.copy());
+                    row.push(typeof value === 'function' ? (value as (() => T))() : value);
                 }
             }
             for (let y = 0; y < top; y++) {
-                let row: GridCell[] = [];
+                let row: T[] = [];
                 for (let x = 0; x < newWidth; x++) {
-                    row.push(typeof value === 'function' ? value() : value.copy());
+                    row.push(typeof value === 'function' ? (value as (() => T))() : value);
                 }
                 layer.unshift(row);
             }
             for (let i = 0; i < bottom; i++) {
-                let row: GridCell[] = [];
+                let row: T[] = [];
                 for (let x = 0; x < newWidth; x++) {
-                    row.push(typeof value === 'function' ? value() : value.copy());
+                    row.push(typeof value === 'function' ? (value as (() => T))() : value);
                 }
                 layer.push(row);
             }
         }
         for (let t = 0; t < start; t++) {
-            let layer: GridCell[][] = [];
+            let layer: T[][] = [];
             for (let y = 0; y < newHeight; y++) {
-                let row: GridCell[] = [];
+                let row: T[] = [];
                 for (let x = 0; x < newWidth; x++) {
-                    row.push(typeof value === 'function' ? value() : value.copy());
+                    row.push(typeof value === 'function' ? (value as (() => T))() : value);
                 }
                 layer.push(row);
             }
             this.data.unshift(layer);
         }
         for (let t = 0; t < end; t++) {
-            let layer: GridCell[][] = [];
+            let layer: T[][] = [];
             for (let y = 0; y < newHeight; y++) {
-                let row: GridCell[] = [];
+                let row: T[] = [];
                 for (let x = 0; x < newWidth; x++) {
-                    row.push(typeof value === 'function' ? value() : value.copy());
+                    row.push(typeof value === 'function' ? (value as (() => T))() : value);
                 }
                 layer.push(row);
             }
@@ -450,8 +479,8 @@ export class Grid implements GridLike {
         for (let i = 0; i < end; i++) {
             this.data.pop();
         }
-        this.height = newHeight;
         this.width = newWidth;
+        this.height = newHeight;
         this.gens = newGens;
     }
 
@@ -490,9 +519,9 @@ export class Grid implements GridLike {
 }
 
 
-export class GridSlice implements GridLike {
+export class GridSlice<T> implements GridLike<T> {
 
-    grid: Grid;
+    grid: Grid<T>;
     start: Coord;
     end: Coord;
 
@@ -500,7 +529,7 @@ export class GridSlice implements GridLike {
     height: number;
     gens: number;
 
-    constructor(grid: Grid | GridSlice, start: Coord, end: Coord) {
+    constructor(grid: Grid<T> | GridSlice<T>, start: Coord, end: Coord) {
         if (grid instanceof GridSlice) {
             start = start.add(grid.start);
             end = end.add(grid.start);
@@ -514,10 +543,10 @@ export class GridSlice implements GridLike {
         this.gens = this.end.t - this.start.t;
     }
 
-    get data(): GridCell[][][] {
-        let out: GridCell[][][] = [];
+    get data(): T[][][] {
+        let out: T[][][] = [];
         for (let t = 0; t < this.gens; t++) {
-            let layer: GridCell[][] = [];
+            let layer: T[][] = [];
             for (let y = 0; y < this.height; y++) {
                 let fullRow = this.grid.data[t + this.start.t][y + this.start.y];
                 layer.push(fullRow.slice(this.start.x, this.end.x));
@@ -527,12 +556,26 @@ export class GridSlice implements GridLike {
         return out;
     }
 
-    copy(): GridSlice {
+    copy(): GridSlice<T> {
         return new GridSlice(this.grid, this.start.copy(), this.end.copy());
     }
 
-    eq(other: GridLike): boolean {
-        return other instanceof GridSlice && this.grid === other.grid && this.start.eq(other.start) && this.end.eq(other.end);
+    eq(other: GridLike<T>): boolean {
+        if (!(this.width === other.width && this.height === other.height && this.gens === other.gens)) {
+            return false;
+        }
+        let thisData = this.data;
+        let otherData = other.data;
+        for (let t = 0; t < this.gens; t++) {
+            for (let y = 0; y < this.height; y++) {
+                for (let x = 0; x < this.height; x++) {
+                    if (!isStrictEqualRecursive(thisData[t][y][x], otherData[t][y][x])) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     isInBounds(t: number, x: number, y: number): boolean;
@@ -558,10 +601,9 @@ export class GridSlice implements GridLike {
         return t >= 0 && t < this.gens && x >= 0 && x < this.width && y >= 0 && y < this.height;
     }
 
-
-    get(t: number, x: number, y: number): GridCell;
-    get(coord: CoordLike): GridCell;
-    get(_t: number | CoordLike, _x?: number, _y?: number): GridCell {
+    get(t: number, x: number, y: number): T;
+    get(coord: CoordLike): T;
+    get(_t: number | CoordLike, _x?: number, _y?: number): T {
         let t: number;
         let x: number;
         let y: number;
@@ -580,9 +622,9 @@ export class GridSlice implements GridLike {
         return this.grid.data[t + this.start.t][y + this.start.y][x + this.start.x];
     }
 
-    getAllowOOB(t: number, x: number, y: number): GridCell | undefined;
-    getAllowOOB(coord: CoordLike): GridCell | undefined;
-    getAllowOOB(_t: number | CoordLike, _x?: number, _y?: number): GridCell | undefined {
+    getAllowOOB(t: number, x: number, y: number): T | undefined;
+    getAllowOOB(coord: CoordLike): T | undefined;
+    getAllowOOB(_t: number | CoordLike, _x?: number, _y?: number): T | undefined {
         let t: number;
         let x: number;
         let y: number;
@@ -602,10 +644,10 @@ export class GridSlice implements GridLike {
         }
     }
 
-    set(t: number, x: number, y: number, value: GridCell): void;
-    set(pos: CoordLike, value: GridCell): void;
-    set(_t: number | CoordLike, _x: number | GridCell, _y?: number, _value?: GridCell): void {
-        let value: GridCell;
+    set(t: number, x: number, y: number, value: T): void;
+    set(pos: CoordLike, value: T): void;
+    set(_t: number | CoordLike, _x: number | T, _y?: number, _value?: T): void {
+        let value: T;
         let t: number;
         let x: number;
         let y: number;
@@ -613,12 +655,12 @@ export class GridSlice implements GridLike {
             t = _t.t;
             x = _t.x;
             y = _t.y;
-            value = _x as GridCell;
+            value = _x as T;
         } else {
             t = _t;
             x = _x as number;
             y = _y as number;
-            value = _value as GridCell;
+            value = _value as T;
         }
         if (!this.isInBounds(t, x, y)) {
             throw new Error(`Out of bounds set: t = ${t}, x = ${x}, y = ${y}`);
@@ -626,7 +668,7 @@ export class GridSlice implements GridLike {
         this.grid.data[t + this.start.t][y + this.start.y][x + this.start.x] = value;
     }
 
-    entries(): IterableIterator<[Coord, GridCell]> {
+    entries(): IterableIterator<[Coord, T]> {
         let t = 0;
         let x = 0;
         let y = 0;
@@ -640,7 +682,7 @@ export class GridSlice implements GridLike {
                     return {done: true, value: undefined};
                 }
                 let pos = new Coord(t, x, y);
-                let out: IteratorResult<[Coord, GridCell]> = {done: false, value: [pos, this.get(pos)]};
+                let out: IteratorResult<[Coord, T]> = {done: false, value: [pos, this.get(pos)]};
                 x++;
                 if (x >= this.width) {
                     x = 0;
@@ -683,7 +725,7 @@ export class GridSlice implements GridLike {
         };
     }
 
-    cells(): IterableIterator<GridCell> {
+    values(): IterableIterator<T> {
         let t = 0;
         let x = 0;
         let y = 0;
@@ -696,7 +738,7 @@ export class GridSlice implements GridLike {
                 if (t >= this.gens) {
                     return {done: true, value: undefined};
                 }
-                let out: IteratorResult<GridCell> = {done: false, value: this.get(t, x, y)};
+                let out: IteratorResult<T> = {done: false, value: this.get(t, x, y)};
                 x++;
                 if (x >= this.width) {
                     x = 0;
@@ -828,16 +870,44 @@ export class Options {
 }
 
 
+export class EditorData {
+
+    grid: Grid<string> = new Grid();
+
+    xOffset: number = 0;
+    yOffset: number = 0;
+
+    toString(): string {
+        return [
+            `grid: ${this.grid.width * this.grid.height * this.grid.gens}`,
+            ...this.grid.data.flatMap(layer => {
+                return [
+                    ...layer.map(row => row.join(' ')),
+                    ``,
+                ];
+            }),
+            ``,
+            `x_offset = ${this.xOffset}`,
+            `y_offset = ${this.yOffset}`,
+            ``,
+        ].join('\n');
+    }
+
+}
+
+
 export class ULP {
 
     readonly maxStates: number;
 
     varCount: number = 0;
 
-    funcs: ClauseFunc[] = [];
+    clauseFuncs: ClauseFunc[] = [];
+    ruleFuncIndex: number = 0;
     clauses: Clause[] = [];
-    
-    grid: Grid;
+
+    grid: Grid<Cell>;
+    editorData: EditorData | undefined = undefined;
 
     options: Options;
 
@@ -848,7 +918,7 @@ export class ULP {
     }
 
     toString(): string {
-        return [
+        let out = [
             ``,
             `[GRAPH]`,
             ``,
@@ -856,8 +926,10 @@ export class ULP {
             ``,
             `var_count = ${this.varCount + this.maxStates}`,
             ``,
-            `funcs: ${this.funcs.length}`,
-            ...this.funcs.map(func => func.toString()),
+            `funcs: ${this.clauseFuncs.length}`,
+            ...this.clauseFuncs.map(func => func.toString()),
+            ``,
+            `rule_func_index = ${this.ruleFuncIndex}`,
             ``,
             `clauses: ${this.clauses.length}`,
             ...this.clauses.map(clause => clause.toString()),
@@ -872,22 +944,31 @@ export class ULP {
             ``,
             ...this.grid.data.flatMap(layer => {
                 return [
-                    ...layer.map(row => row.map(cell => cell.value).join(' ')),
+                    ...layer.map(row => row.join(' ')),
                     ``,
                 ];
-            }).flat(),
+            }),
+            ``,
             `[OPTIONS]`,
             ``,
             this.options.toString(),
-        ].join('\n');
+        ];
+        if (this.editorData !== undefined) {
+            out.push(
+                `[EDITOR_DATA]`,
+                ``,
+                this.editorData.toString(),
+            );
+        }
+        return out.join('\n');
     }
 
     copy(): ULP {
         let out = new ULP(this.maxStates);
         let funcMap = new Map<ClauseFunc, ClauseFunc>();
-        for (let func of this.funcs) {
+        for (let func of this.clauseFuncs) {
             let copied = func.copy(out);
-            out.funcs.push(copied);
+            out.clauseFuncs.push(copied);
             funcMap.set(func, copied);
         }
         for (let clause of this.clauses) {
@@ -903,14 +984,38 @@ export class ULP {
         return out;
     }
 
+    getRuleFunc(): ClauseFunc {
+        return this.clauseFuncs[this.ruleFuncIndex];
+    }
+
     getNewVar(): number {
         return this.maxStates + (this.varCount++);
     }
 
     addLookupTableClauseFunc(varCount: number): LookupTableClauseFunc {
         let out = new LookupTableClauseFunc(this, varCount);
-        this.funcs.push(out);
+        this.clauseFuncs.push(out);
         return out;
+    }
+
+    addRuleClauseFunc(rule: string): LookupTableClauseFunc {
+        let p = createPattern(rule);
+        let vars: number;
+        let trs: Uint8Array;
+        if (p instanceof MAPPattern) {
+            vars = 10;
+            trs = p.trs;
+        } else if (p instanceof MAPB0Pattern) {
+            vars = 10;
+            trs = p.evenTrs.map(x => x === 0 ? 1 : 0);
+        } else {
+            throw new Error(`Rules that are not 2-state range-1 Moore-neighborhood are not supported`);
+        }
+        let func = this.addLookupTableClauseFunc(vars);
+        for (let i = 0; i < (1 << vars); i++) {
+            func.table[i] = (trs[i >> 1] === (i & 1)) ? 0 : 1;
+        }
+        return func;
     }
 
     addClause(func: ClauseFunc, data: number[]): Clause {
@@ -937,9 +1042,9 @@ export class ULP {
                 }
             }
         }
-        for (let cell of this.grid.cells()) {
-            if (cell.value === from) {
-                cell.value = to;
+        for (let [coord, cell] of this.grid.entries()) {
+            if (cell === from) {
+                this.grid.set(coord, to);
             }
         }
     }
@@ -952,46 +1057,22 @@ export class ULP {
         this.reassign(x, y);
     }
 
-    addRuleClauses(): void {
-        let grid = this.grid;
-        for (let [{t, x, y}, cell] of grid.entries()) {
-            // last generation is always noclause
-            if (t === grid.gens - 1) {
-                continue;
-            }
-            if (cell.func === undefined) {
-                continue;
-            }
-            this.addClause(cell.func, [
-                grid.get(t + 1, x, y).value,
-                grid.getAllowOOB(t, x + 1, y + 1)?.value ?? 0,
-                grid.getAllowOOB(t, x + 1, y)?.value ?? 0,
-                grid.getAllowOOB(t, x + 1, y - 1)?.value ?? 0,
-                grid.getAllowOOB(t, x, y + 1)?.value ?? 0,
-                cell.value,
-                grid.getAllowOOB(t, x, y - 1)?.value ?? 0,
-                grid.getAllowOOB(t, x - 1, y + 1)?.value ?? 0,
-                grid.getAllowOOB(t, x - 1, y)?.value ?? 0,
-                grid.getAllowOOB(t, x - 1, y - 1)?.value ?? 0,
-            ]);
-        }
-    }
-
     removeUnusedVars(): void {
         this.varCount = 0;
         let mapping: {[key: number]: number} = {};
         for (let i = 0; i < this.maxStates; i++) {
             mapping[i] = i;
         }
-        for (let gridCell of this.grid.cells()) {
-            let cell = gridCell.value;
+        for (let [coord, cell] of this.grid.entries()) {
+            let newCell: number;
             if (cell in mapping) {
-                gridCell.value = mapping[cell];
+                newCell = mapping[cell];
             } else {
                 let value = this.getNewVar();
-                gridCell.value = value;
+                newCell = value;
                 mapping[cell] = value;
             }
+            this.grid.set(coord, newCell);
         }
         for (let clause of this.clauses) {
             for (let i = 0; i < clause.data.length; i++) {
@@ -1011,4 +1092,75 @@ export class ULP {
         this.removeUnusedVars();
     }
 
+}
+
+
+export type Blocked = {
+    [block: string]: {
+        keys: { [key: string]: string },
+        blocks: { [block: string]: string[] }
+    }
+};
+
+function parseBlocked(file: string): Blocked {
+    let out: Blocked = {};
+    let lines = file.split("\n").map((s) => s.replace(/\s+/g, " ").replace(/\b\s+\b/g, "\t").replaceAll(" ", "").replaceAll("\t", " ")).filter((s) => s);
+    let current_block = "", current_subblock = "";
+    out[current_block] = { keys: {}, blocks: {} };
+    for (let line of lines) {
+        if (/^\[\w+\]$/.test(line)) {
+            current_block = line.slice(1, line.length-1);
+            out[current_block] = { keys: {}, blocks: {} };
+            current_subblock = "";
+        }
+        else if (/^\w+:/.test(line)) {
+            current_subblock = line.slice(0, line.indexOf(":"));
+            out[current_block].blocks[current_subblock] = [];
+        }
+        else if (current_subblock == "") {
+            out[current_block].keys[line.slice(0, line.indexOf("="))] = line.slice(line.indexOf("=")+1);
+        }
+        else {
+            out[current_block].blocks[current_subblock].push(line);
+        }
+    }
+    return out;
+}
+
+function parseClauseFunc(ulp: ULP, cf: string) {
+    let [a, b, ...c] = cf.split(" ");
+    if (b === "lookup_table") {
+        let lut = ulp.addLookupTableClauseFunc(parseInt(a));
+        if (c.length !== lut.table.length) throw new XLSError(`Incorrect number of looukp_table entries: expected ${lut.table.length}, got ${c.length}`);
+        lut.table = c.map((i) => parseInt(i));
+    }
+    else {
+        throw new XLSError(`Unrecognized clause func: ${b}`);
+    }
+}
+
+function parseClause(ulp: ULP, clause: string) {
+    let [a, ...b] = clause.split(" ");
+    ulp.addClause(ulp.clauseFuncs[parseInt(a)], b.map((i) => parseInt(i)));
+}
+
+function parseOptions(dest: Options, options: { [key: string]: string }) {
+    // TODO
+}
+
+export function parseULP(file: string): ULP {
+    file = file.replace(/\r?\n|\r/g, "\n").replace(/#.*/gm, "");
+    const blocks = parseBlocked(file);
+    let ulp = new ULP(parseInt(blocks[""].keys.max_states));
+    ulp.varCount = parseInt(blocks.GRAPH.keys.var_count);
+    for (let cf of blocks.GRAPH.blocks.funcs) parseClauseFunc(ulp, cf);
+    for (let clause of blocks.GRAPH.blocks.clauses) parseClause(ulp, clause);
+    ulp.grid.expand({
+        right: parseInt(blocks.GRID.keys.width),
+        bottom: parseInt(blocks.GRID.keys.height),
+        end: parseInt(blocks.GRID.keys.gens)
+    }, 0);
+    for (let t = 0; t < ulp.grid.gens; t++) for (let y = 0; y < ulp.grid.height; y++) for (let x = 0; x < ulp.grid.width; x++) ulp.grid.set(t, x, y, parseInt(blocks.GRID.blocks.data[y+t*ulp.grid.height].split(" ")[x]));
+    parseOptions(ulp.options, blocks.OPTIONS.keys);
+    return ulp;
 }

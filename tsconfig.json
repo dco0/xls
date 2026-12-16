@@ -2,14 +2,14 @@
     "compilerOptions": {
         "rootDir": "./src",
         "outDir": "./lib",
-         "sourceMap": true,
+        "sourceMap": true,
         "declaration": true,
-        "lib": ["ESNext", "DOM"],
         "target": "ESNext",
-        "module": "ESNext",
         "strict": true,
-        "types": ["node"],
-        "resolveJsonModule": true
+        "module": "ESNext",
+        "resolveJsonModule": true,
+        "lib": ["ESNext", "DOM"],
+        "types": ["node"]
     },
     "include": ["./src/**/*.ts"]
 }
