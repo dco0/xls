@@ -48,7 +48,7 @@ function parseClauseFunc(ulp: ULP, cf: string) {
 }
 function parseClause(ulp: ULP, clause: string) {
     let [a, ...b] = clause.split(" ");
-    ulp.addClause(ulp.funcs[parseInt(a)], b.map((i) => parseInt(i)));
+    ulp.addClause(ulp.clauseFuncs[parseInt(a)], b.map((i) => parseInt(i)));
 }
 function parseOptions(dest: Options, options: { [key: string]: string }) {
     // TODO

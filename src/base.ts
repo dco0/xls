@@ -1,5 +1,5 @@
 
-import {MAPPattern, MAPB0Pattern, createPattern} from './lifeweb/src/index.js';
+import {MAPPattern, MAPB0Pattern, createPattern} from '../lifeweb/lib/index.js';
 
 
 export class XLSError extends Error {
@@ -1090,6 +1090,34 @@ export class ULP {
 
     normalize(): void {
         this.removeUnusedVars();
+    }
+
+    applyWrap(dx: number, dy: number): void {
+        let grid = this.grid;
+        grid.expand({end: 1}, () => this.getNewVar());
+        for (let endY = 0; endY < grid.height; endY++) {
+            for (let endX = 0; endX < grid.width; endX++) {
+                let startX = endX - dx;
+                let startY = endY - dy;
+                if (!grid.isInBounds(0, startX, startY)) {
+                    // this cell doesn't exist at the start so it must be 0
+                    grid.set(grid.gens - 1, endX, endY, OFF);
+                } else {
+                    // bind the start and end together
+                    this.reassign(grid.get(0, startX, startY), grid.get(grid.gens - 1, endX, endY));
+                }
+            }
+        }
+        for (let startY = 0; startY < grid.height; startY++) {
+            for (let startX = 0; startX < grid.width; startX++) {
+                let endX = startX + dx;
+                let endY = startY + dy;
+                if (endX < 0 || endX >= grid.width || endY < 0 || endY >= grid.height) {
+                    // this cell doesn't exist at the end so it must be 0
+                    grid.set(0, startX, startY, OFF);
+                }
+            }
+        }
     }
 
 }

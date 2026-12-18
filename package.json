@@ -15,5 +15,8 @@
         "files": {
             "<script type=\"module\" src=\"index.js\"></script>": "src/index.ts"
         }
+    },
+    "dependencies": {
+        "file-system-access": "^1.0.4"
     }
 }

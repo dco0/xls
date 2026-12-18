@@ -6,8 +6,6 @@ import {execSync} from 'node:child_process';
 import {parseSpeed} from '../lifeweb/lib/index.js';
 
 import {XLSError, ULP} from './base.js';
-import {runScript, runScriptFromFile} from './scripts_old.js';
-import {periodicMode} from './modes.js';
 
 
 const HELP_PREFIX = `
@@ -243,16 +241,6 @@ async function searchForULP(ulp: ULP): Promise<void> {
 }
 
 
-if (posArgs[0] === 'script') {
-    if (posArgs.length !== 2) {
-        throw new XLSError(`Invalid number of arguments for script mode (expected 2, got ${posArgs.length})`);
-    }
-    let ulp = await runScriptFromFile(posArgs[1]);
-    await searchForULP(ulp);
-    process.exit(0);
-}
-
-
 const MODES = ['periodic'];
 
 let minRule = posArgs[0];
@@ -265,7 +253,8 @@ if (!MODES.includes(mode)) {
     posArgs = posArgs.slice(1);
 }
 
-let script: string;
+let ulp = new ULP(2);
+ulp.addRuleClauseFunc(minRule);
 
 if (mode === 'periodic') {
 
@@ -273,6 +262,8 @@ if (mode === 'periodic') {
         throw new XLSError(`Expected 3 positional arguments for periodic mode, got ${posArgs.length} arguments`);
     }
     let {dx, dy, period} = parseSpeed(posArgs[0]);
+    dx = -dx;
+    dy = -dy;
     let width = Number(posArgs[1]);
     if (!Number.isInteger(width) || width < 0) {
         throw new XLSError(`Invalid width: '${posArgs[1]}'`);
@@ -281,17 +272,11 @@ if (mode === 'periodic') {
     if (!Number.isInteger(height) || height < 0) {
         throw new XLSError(`Invalid width: '${posArgs[1]}'`);
     }
-    script = periodicMode(dx, dy, period, width, height);
+    ulp.grid.expand({end: period, right: width, bottom: height}, () => ulp.getNewVar());
+    ulp.applyWrap(dx, dy);
 
 } else {
     throw new XLSError(`Invalid mode: '${mode}'`);
 }
 
-if (maxRule !== undefined) {
-    script = `set_rule("${minRule}", "${maxRule}");\n${script}`;
-} else {
-    script = `set_rule("${minRule}");\n${script}`;
-}
-
-let ulp = await runScript(script);
 await searchForULP(ulp);

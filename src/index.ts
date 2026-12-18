@@ -1,8 +1,7 @@
 
-import './globals.d.ts';
 
 import {showOpenFilePicker, showSaveFilePicker} from 'file-system-access';
-import {unparseMAPRuleFull} from './lifeweb/src/index.js';
+import {unparseMAPRuleFull} from '../lifeweb/lib/index.js';
 
 import {Grid, EditorData, ULP, parseULP} from './base.js';
 
