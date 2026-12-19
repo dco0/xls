@@ -1,5 +1,5 @@
 
-import {unparseMAPRuleFull, MAPPattern, MAPB0Pattern, createPattern} from './lifeweb/src/index.js';
+import {unparseMAPRuleFull, MAPPattern, MAPB0Pattern, createPattern} from '../lifeweb/lib/index.js';
 
 
 export class XLSError extends Error {

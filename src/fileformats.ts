@@ -1,5 +1,5 @@
 
-import {XLSError, ULP, LookupTableClauseFunc, ClauseFunc, Options, Cell} from "./base.js";
+import {XLSError, Cell, OFF, Options, ULP} from "./base.js";
 
 export enum FileFormat { ULP, CNF, LLS, INVALID };
 
@@ -48,7 +48,7 @@ function parseClauseFunc(ulp: ULP, cf: string) {
 }
 function parseClause(ulp: ULP, clause: string) {
     let [a, ...b] = clause.split(" ");
-    ulp.addClause(ulp.clauseFuncs[parseInt(a)], b.map((i) => parseInt(i)));
+    ulp.addClause(ulp.clauseFuncs[parseInt(a)], b.map((i) => new Cell(parseInt(i))));
 }
 function parseOptions(dest: Options, options: { [key: string]: string }) {
     // TODO
@@ -65,8 +65,8 @@ export function loadULP(file: string): ULP {
         right: parseInt(blocks.GRID.keys.width),
         bottom: parseInt(blocks.GRID.keys.height),
         end: parseInt(blocks.GRID.keys.gens)
-    }, 0);
-    for (let t = 0; t < ulp.grid.gens; t++) for (let y = 0; y < ulp.grid.height; y++) for (let x = 0; x < ulp.grid.width; x++) ulp.grid.set(t, x, y, parseInt(blocks.GRID.blocks.data[y+t*ulp.grid.height].split(" ")[x]));
+    }, OFF);
+    for (let t = 0; t < ulp.grid.gens; t++) for (let y = 0; y < ulp.grid.height; y++) for (let x = 0; x < ulp.grid.width; x++) ulp.grid.set(t, x, y, new Cell(parseInt(blocks.GRID.blocks.data[y+t*ulp.grid.height].split(" ")[x])));
     parseOptions(ulp.options, blocks.OPTIONS.keys);
     return ulp;
 }

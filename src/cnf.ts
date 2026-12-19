@@ -7,7 +7,7 @@ type encoding = [number, number][];
 export function ULP_to_CNF(ulp: ULP): CNF {
     if (ulp.maxStates !== 2) throw new XLSError("max_states > 2 is not supported");
     let funcs = ulp.clauseFuncs.map((func) => getPrimes(func.varCount, (i) => func.table[i] !== 0));
-    return ulp.clauses.flatMap((clause) => createProp(clause.data.map((v) => v ? v : -1), funcs[ulp.clauseFuncs.indexOf(clause.func)]));
+    return ulp.clauses.flatMap((clause) => createProp(clause.data.map((v) => v.value ? v.value : -1), funcs[ulp.clauseFuncs.indexOf(clause.func)]));
 }
 
 function createProp(vars: number[], encoding: encoding): CNF {

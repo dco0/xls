@@ -1,6 +1,4 @@
 
-import './globals.d.ts';
-
 import {showOpenFilePicker, showSaveFilePicker} from 'file-system-access';
 
 import {assertNever, OFF, Coord, GridRegion, Grid, EditorData, ULP, Cell} from './base.js';
