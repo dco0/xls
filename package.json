@@ -17,6 +17,11 @@
         }
     },
     "dependencies": {
+        "@minify-html/node": "^0.18.1",
+        "esbuild": "^0.28.2",
         "file-system-access": "^1.0.4"
+    },
+    "allowScripts": {
+        "esbuild@0.28.2": true
     }
 }

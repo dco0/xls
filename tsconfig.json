@@ -9,7 +9,9 @@
         "module": "ESNext",
         "resolveJsonModule": true,
         "lib": ["ESNext", "DOM"],
-        "types": ["node"]
+        "types": ["node"],
+        "skipLibCheck": true,
+        "noFallthroughCasesInSwitch": true
     },
     "include": ["./src/**/*.ts"]
 }

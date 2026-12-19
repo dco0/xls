@@ -3,7 +3,6 @@
     <head>
         <title>XLS</title>
         <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <template id="open-close-template">
             <style>
 
@@ -58,8 +57,8 @@
                 <svg id="icon-closed" viewBox="0 0 17 17">
                     <path d="M5,2 L11,8 L5,14" stroke="#ffffff" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" fill="none" />
                 </svg>
-                <slot id="name" name="name"></div>
-                </div>
+                <slot id="name" name="name"></slot>
+            </div>
             <slot id="contents"></slot>
         </template>
         <template id="state-picker-template">
@@ -293,7 +292,7 @@ body {
     cursor: pointer;
 }
 
-#gen-slider::-moz-slider-thumb {
+#gen-slider::-moz-range-thumb {
     appearance: none;
     width: 2em;
     height: 100%;
@@ -499,7 +498,63 @@ body {
                 </div>
             </div>
         </div>
-        <script>'use strict';(()=>{let o=console.error;function printError(e){let x=String(e instanceof Error?('stack' in e?e.stack:e):e).replaceAll('about:srcdoc','main').replaceAll(/file:\/\/\/media\/fuse\/drivefs-[0-9a-f]+\/root\/code\//g,'');for(let m of x.matchAll(/data:text\/javascript;base64,([a-zA-Z0-9+/=]+)/g)){let f=atob(m[1]);x=x.replaceAll(m[0],f.slice(2,f.indexOf('*/')))+(x.toLowerCase().includes('failed to fetch')?'\\n\\n'+f:'');}if(document.readyState!=='complete'){alert(x);}else if(console.error===o){document.querySelectorAll('body > *').forEach(x=>x.remove());let t=document.createElement('pre');t.style.color='red';t.style.paddingLeft='15px';t.style.paddingBottom='15px';t.style.fontFamily="'Courier New',Courier,monospace";t.style.fontSize='14px';t.textContent=x;document.body.appendChild(t);document.body.style.overflowY='auto';}else{console.error(x);}let l=setInterval(()=>{});for(let i=1;i<=l;i++)clearInterval(i);l=requestAnimationFrame(()=>{});for(let i=1;i<=l;i++)cancelAnimationFrame(i);onkeydown=()=>{};onkeyup=()=>{};onmousemove=()=>{};onmousedown=()=>{};onmouseup=()=>{};if(typeof running==='boolean')running=false;};window.addEventListener('error',e=>{printError(e.error);return true;});window.addEventListener('unhandledrejection',e=>{e.preventDefault();printError(e.reason);});})()</script>
+        <script>
+
+'use strict';
+
+function formatError(error) {
+    var str;
+    if (error && typeof error.stack === 'string') {
+        str = error.stack;
+        var newlineIndex = str.indexOf('\n');
+        var firstLine = newlineIndex === -1 ? str : str.slice(0, newlineIndex);
+        if (firstLine.indexOf('Error') === -1) {
+            var lines = str.split('\n');
+            var formattedLines = [];
+            for (var i = 0; i < lines.length; i++) {
+                var line = lines[i].replace('@', ' at ').trim();
+                if (line) {
+                    formattedLines.push('    ' + line);
+                }
+            }
+            str = String(error) + '\n' + formattedLines.join('\n');
+        }
+    } else {
+        str = String(error);
+    }
+    str = str.replace(/file:\/\/\/.*?\/code\//g, '');
+    var dataUrlRegex = /data:text\/javascript;base64,([a-zA-Z0-9+\/=]+)/g;
+    var extraModules = [];
+    var isFailedFetch = str.toLowerCase().indexOf('failed to fetch') !== -1;
+    str = str.replace(dataUrlRegex, function(fullMatch, base64) {
+        try {
+            var module = window.atob(base64);
+            var commentEnd = module.indexOf('*/');
+            var label = commentEnd !== -1 ? module.slice(2, commentEnd) : fullMatch;
+            if (isFailedFetch) {
+                extraModules.push(module);
+            }
+            return label;
+        } catch (e) {
+            return fullMatch;
+        }
+    });
+    if (extraModules.length > 0) {
+        str += '\n\n' + extraModules.join('\n\n');
+    }
+    return str;
+}
+
+window.addEventListener('error', function (event) {
+    var err = event.error || event.message || 'Unknown error';
+    window.alert(formatError(err));
+});
+
+window.addEventListener('unhandledrejection', function (event) {
+    window.alert(formatError(event.reason));
+});
+
+        </script>
         <script type="module" src="index.js"></script>
     </body>
 </html>

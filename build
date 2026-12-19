@@ -4,4 +4,6 @@ pushd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" > /dev/null
 
 ./node_modules/.bin/tsc -b
 
+node ./lib/build.js "$@"
+
 popd > /dev/null

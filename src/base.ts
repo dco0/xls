@@ -231,8 +231,8 @@ export class GridRegion implements GridRegionLike {
         this.x = data.x ?? 0;
         this.y = data.y ?? 0;
         this.gens = data.gens ?? 1;
-        this.width = data.width ?? 1;
-        this.height = data.height ?? 1;
+        this.width = data.width ?? 0;
+        this.height = data.height ?? 0;
     }
 
     get start(): Coord {
@@ -755,7 +755,7 @@ export class ULP {
     ruleFuncIndex: number = 0;
     clauses: Clause[] = [];
     ruleClauses: Map<string, Clause> = new Map();
-    assignments: {from: Cell, to: Cell, invert: boolean}[] = [];
+    assignments: Map<Cell, {value: Cell, invert: boolean}> = new Map();
 
     grid: Grid<Cell>;
     editorData: EditorData | undefined = undefined;
@@ -777,8 +777,8 @@ export class ULP {
             ``,
             `var_count = ${this.varCount + this.maxStates}`,
             ``,
-            `assignments: ${this.assignments.length}`,
-            ...this.assignments.map(x => `${x.from} ${x.invert ? '-' : ''}${x.to}`),
+            `assignments: ${this.assignments.size}`,
+            ...this.assignments.entries().map(x => `${x[0]} ${x[1].invert ? '-' : ''}${x[1].value}`),
             ``,
             `funcs: ${this.clauseFuncs.length}`,
             ...this.clauseFuncs.map(func => func.toString()),
@@ -862,8 +862,8 @@ export class ULP {
         return out;
     }
 
-    setVar(from: Cell, to: Cell, invert: boolean = false): void {
-        this.assignments.push({from, to, invert});
+    assign(from: Cell, to: Cell, invert: boolean = false): void {
+        this.assignments.set(from, {value: to, invert});
     }
 
     addRuleClauseFunc(rule: string): LookupTableClauseFunc {
@@ -900,6 +900,9 @@ export class ULP {
     addAllRuleClauses(): void {
         let ruleFunc = this.getRuleFunc();
         for (let coord of this.grid.coords()) {
+            if (coord.t === this.grid.gens - 1) {
+                continue;
+            }
             let clause = this.addClause(ruleFunc, [
                 this.grid.getAllowOOB(coord.add(new Coord(1, 0, 0))) ?? OFF,
                 this.grid.getAllowOOB(coord.add(new Coord(0, 1, 1))) ?? OFF,
@@ -922,6 +925,13 @@ export class ULP {
         let min = unparseMAPRuleFull(trs.map(x => x === 2 ? 0 : x), 2);
         let max = unparseMAPRuleFull(trs.map(x => x === 2 ? 1 : x), 2);
         return [min, max];
+    }
+
+    applyWrap(dx: number, dy: number): void {
+        let ruleFunc = this.getRuleFunc();
+        for (let coord of this.grid.getRegionAtTime(this.grid.gens - 1)) {
+
+        }
     }
 
 }

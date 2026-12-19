@@ -305,10 +305,10 @@ function setCell(pos: Coord, state: string): void {
     let prev = ulp.grid.get(pos);
     switch (data.type) {
         case 'unknown':
-            ulp.setVar(prev, ulp.getNewVar());
+            ulp.assign(prev, ulp.getNewVar());
             break;
         case 'cell':
-            ulp.setVar(prev, new Cell(data.state));
+            ulp.assign(prev, new Cell(data.state));
             break;
         default:
             assertNever(data);
@@ -898,7 +898,8 @@ window.addEventListener('load', () => {
 ulp = new ULP(2);
 ulp.addRuleClauseFunc('B3/S23');
 loadNewULP(ulp);
-grid.expand({end: 3, bottom: 3, right: 3}, 's0');
+grid.expand({end: 3, bottom: 4, right: 4}, 's0');
+ulp.grid.expand({end: 3, bottom: 4, right: 4}, OFF);
 updateGenerationCount();
 grid.set(0, 1, 0, 's1');
 grid.set(0, 2, 1, 's1');
