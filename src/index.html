@@ -4,152 +4,6 @@
         <title>XLS</title>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <style>
-
-* {
-    box-sizing: border-box;
-    user-select: none;
-}
-
-button {
-    padding: 0;
-    text-align: left;
-    font: inherit;
-    background: inherit;
-    color: inherit;
-    border: none;
-    cursor: pointer;
-}
-
-button.icon {
-    flex: 0 0 2.5rem;
-    width: 2.5rem;
-    height: 2.5rem;
-    padding: 0.35rem;
-    border: 1px solid #ffffff;
-    background: #000000;
-    color: #ffffff;
-}
-
-button.icon.selected {
-    /* background: #5bcefa; */
-    background: #ff93d3;
-}
-
-button.menu:hover {
-    background: #1f1f1f;
-}
-
-html, body {
-    position: absolute;
-    inset: 0;
-    height: 100%;
-    width: 100%;
-    padding: 0;
-    margin: 0;
-    overflow: hidden;
-    font-family: 'Courier New', Courier, monospace;
-    background: black;
-    color: white;
-}
-
-body {
-    display: flex;
-    flex-direction: row;
-    align-items: stretch;
-}
-
-#left, #right {
-    flex: 0 0 auto;
-    min-width: 10em;
-    display: flex;
-    flex-direction: column;
-    align-items: start;
-}
-
-#left {
-    padding: 1em;
-    gap: 1em;
-    border-right: 1px solid white;
-}
-
-#right {
-    padding: 0.5em;
-    border-left: 1px solid white;
-}
-
-#cursor-buttons-wrapper {
-    display: flex;
-    flex-direction: row;
-    gap: 0.5em;
-}
-
-#search-button {
-    padding: 0.5em 0.6em;
-    background: #1fff4f;
-    color: black;
-    border-radius: 0.8em;
-}
-
-#center {
-    flex: 1 0 auto;
-    display: flex;
-    flex-direction: column;
-}
-
-#top {
-    padding: 0.5em;
-    padding-left: 0.7em;
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    border-bottom: 1px solid white;
-}
-
-#main {
-    flex: 1 1 0;
-    min-height: 0;
-    image-rendering: pixelated;
-}
-
-#bottom {
-    padding: 0.5em;
-    padding-left: 0.7em;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 1em;
-    border-top: 1px solid white;
-}
-
-#gen-slider {
-    appearance: none;
-    height: 1.5em;
-    background: white;
-    cursor: pointer;
-}
-
-#gen-slider::-webkit-slider-thumb {
-    appearance: none;
-    width: 3em;
-    height: 1.5em;
-    border: none;
-    border-radius: 0;
-    background: #007fff;
-    cursor: pointer;
-}
-
-#gen-slider::-moz-slider-thumb {
-    appearance: none;
-    width: 2em;
-    height: 100%;
-    border: none;
-    border-radius: 0;
-    background: #007fff;
-    cursor: pointer;
-}
-
-        </style>
         <template id="open-close-template">
             <style>
 
@@ -242,9 +96,365 @@ body {
             <div id="color"></div>
             <div id="name"></div>
         </template>
+        <style>
+
+* {
+    box-sizing: border-box;
+    user-select: none;
+}
+
+button {
+    padding: 0;
+    text-align: left;
+    font: inherit;
+    background: inherit;
+    color: inherit;
+    border: none;
+    cursor: pointer;
+}
+
+button.icon {
+    flex: 0 0 2.5em;
+    width: 2.5em;
+    height: 2.5em;
+    padding: 0.35em;
+    border: 1px solid #ffffff;
+    background: #000000;
+    color: #ffffff;
+}
+
+button.icon.selected {
+    /* background: #5bcefa; */
+    background: #ff93d3;
+}
+
+button.menu {
+    padding: 3px 6px;
+}
+
+button.menu:hover {
+    background: #1f1f1f;
+}
+
+state-picker {
+    cursor: pointer;
+}
+
+[data-title] {
+    position: relative;
+}
+
+[data-title]::after {
+    content: attr(data-title);
+    display: block;
+    opacity: 0;
+    visibility: hidden;
+    position: absolute;
+    z-index: 2;
+    top: 100%;
+    left: -20%;
+    /* transform: translateX(-20%); */
+    padding: 5px 10px;
+    font-size: 1em;
+    background-color: #000000;
+    color: #ffffff;
+    border: 1px solid #ffffff;
+    border-radius: 4px;
+    white-space: nowrap;
+}
+
+[data-title].tooltip-top::after {
+    top: -75%;
+}
+
+[data-title]:hover::after {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0.75s;
+}
+
+html, body {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+    font-family: 'Courier New', Courier, monospace;
+    background: black;
+    color: white;
+}
+
+body {
+    display: flex;
+    flex-direction: row;
+}
+
+#left, #right {
+    flex: 0 0 auto;
+    padding: 1em;
+    min-width: 10em;
+    display: flex;
+    flex-direction: column;
+    gap: 1em;
+}
+
+#left {
+    border-right: 1px solid white;
+}
+
+#right {
+    border-left: 1px solid white;
+}
+
+#search-button {
+    padding: 0.5em 0.6em;
+    background: #1fff4f;
+    color: black;
+    border-radius: 0.8em;
+}
+
+#center {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+}
+
+#top {
+    padding: 0.5em;
+    padding-left: 0.7em;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    border-bottom: 1px solid white;
+}
+
+#main-wrapper {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+}
+
+#main {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+#select-menu {
+    display: none;
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    z-index: 10;
+    padding: 0.5em;
+    flex-direction: column;
+    gap: 0.5em;
+    background-color: transparent;
+    pointer-events: none;
+}
+
+#select-menu > div {
+    display: flex;
+    flex-direction: row;
+    gap: 0.5em;
+}
+
+#select-menu button {
+    pointer-events: auto;
+}
+
+#bottom {
+    padding: 0.5em;
+    padding-left: 0.7em;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 1em;
+    border-top: 1px solid white;
+}
+
+#gen-slider {
+    appearance: none;
+    height: 1.5em;
+    background: white;
+    cursor: pointer;
+}
+
+#gen-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 3em;
+    height: 1.5em;
+    border: none;
+    border-radius: 0;
+    background: #007fff;
+    cursor: pointer;
+}
+
+#gen-slider::-moz-slider-thumb {
+    appearance: none;
+    width: 2em;
+    height: 100%;
+    border: none;
+    border-radius: 0;
+    background: #007fff;
+    cursor: pointer;
+}
+
+#cursor-buttons-wrapper {
+    display: flex;
+    flex-direction: row;
+    gap: 0.8em;
+}
+
+#state-pickers-wrapper {
+    display: flex;
+    flex-direction: column;
+}
+
+#state-pickers-wrapper > div {
+    display: flex;
+    flex-direction: column;
+}
+
+        </style>
     </head>
     <body>
         <div id="left">
+            <open-close id="file-menu">
+                <div slot="name">File</div>
+                <button id="file-new" class="menu">New...</button>
+                <button id="file-open" class="menu">Open...</button>
+                <button id="file-save" class="menu">Save...</button>
+                <button id="file-export" class="menu">Export...</button>
+            </open-close>
+            <div><button id="search-button" data-title="begin the search">Search</button></div>
+        </div>
+        <div id="center">
+            <div id="top">
+                <div id="info-scale"></div>
+                <button id="info-rule"></button>
+                <div id="info-size"></div>
+            </div>
+            <div id="main-wrapper">
+                <canvas id="main"></canvas>
+                <div id="select-menu">
+                    <div>
+                        <button id="sel-cancel" data-title="cancel" class="icon">
+                            <svg viewBox="0 0 16 16">
+                                <line x1="0" y1="0" x2="16" y2="16" stroke="#ffffff" stroke-width="2" />
+                                <line x1="16" y1="0" x2="0" y2="16" stroke="#ffffff" stroke-width="2" />
+                            </svg>
+                        </button>
+                    </div>
+                    <div>
+                        <button id="sel-move-up" data-title="move up" class="icon">
+                            <svg viewBox="0 0 16 16">
+                                <polygon points="3,5 8,0 13,5" fill="#ffffff" />
+                                <line x1="8" y1="4" x2="8" y2="16" stroke="#ffffff" stroke-width="2" />
+                            </svg>
+                        </button>
+                        <button id="sel-move-down" data-title="move down" class="icon">
+                            <svg viewBox="0 0 16 16">
+                                <line x1="8" y1="0" x2="8" y2="12" stroke="#ffffff" stroke-width="2" />
+                                <polygon points="3,11 8,16 13,11" fill="#ffffff" />
+                            </svg>
+                        </button>
+                        <button id="sel-move-left" data-title="move left" class="icon">
+                            <svg viewBox="0 0 16 16">
+                                <polygon points="5,3 0,8 5,13" fill="#ffffff" />
+                                <line x1="4" y1="8" x2="16" y2="8" stroke="#ffffff" stroke-width="2" />
+                            </svg>
+                        </button>
+                        <button id="sel-move-right" data-title="move right" class="icon">
+                            <svg viewBox="0 0 16 16">
+                                <line x1="0" y1="8" x2="12" y2="8" stroke="#ffffff" stroke-width="2" />
+                                <polygon points="11,3 16,8 11,13" fill="#ffffff" />
+                            </svg>
+                        </button>
+                        <button id="sel-clear" data-title="clear" class="icon">
+                            <svg viewBox="0 0 16 16" image-rendering="crispEdges">
+                                <polygon points="1,1 15,1 15,15 1,15" stroke="#ffffff" stroke-width="2" />
+                                <line x1="4" y1="4" x2="6" y2="4" stroke="#ffffff" />
+                                <line x1="7" y1="4" x2="9" y2="4" stroke="#ffffff" />
+                                <line x1="10" y1="4" x2="12" y2="4" stroke="#ffffff" />
+                                <line x1="4" y1="4" x2="4" y2="6" stroke="#ffffff" />
+                                <line x1="4" y1="7" x2="4" y2="9" stroke="#ffffff" />
+                                <line x1="4" y1="10" x2="4" y2="12" stroke="#ffffff" />
+                                <line x1="4" y1="12" x2="6" y2="12" stroke="#ffffff" />
+                                <line x1="7" y1="12" x2="9" y2="12" stroke="#ffffff" />
+                                <line x1="10" y1="12" x2="12" y2="12" stroke="#ffffff" />
+                                <line x1="12" y1="4" x2="12" y2="6" stroke="#ffffff" />
+                                <line x1="12" y1="7" x2="12" y2="9" stroke="#ffffff" />
+                                <line x1="12" y1="10" x2="12" y2="12" stroke="#ffffff" />
+                            </svg>
+                        </button>
+                    </div>
+                    <div>
+                        <button id="sel-flip-horizontal" data-title="flip horizontal" class="icon">
+                            <svg viewBox="0 0 16 16">
+                                <polygon points="4,0 0,4 4,8" fill="#ffffff" />
+                                <line x1="4" y1="4" x2="16" y2="4" stroke="#ffffff" stroke-width="2" />
+                                <polygon points="12,8 16,12 12,16" fill="#ffffff" />
+                                <line x1="0" y1="12" x2="12" y2="12" stroke="#ffffff" stroke-width="2" />
+                            </svg>
+                        </button>
+                        <button id="sel-flip-vertical" data-title="flip vertical" class="icon">
+                            <svg viewBox="0 0 16 16">
+                                <polygon points="0,4 4,0 8,4" fill="#ffffff" />
+                                <line x1="4" y1="4" x2="4" y2="16" stroke="#ffffff" stroke-width="2" />
+                                <polygon points="8,12 12,16 16,12" fill="#ffffff" />
+                                <line x1="12" y1="0" x2="12" y2="12" stroke="#ffffff" stroke-width="2" />
+                            </svg>
+                        </button>
+                        <button id="sel-rotate-left" data-title="rotate left" class="icon">
+                            <svg viewBox="0 0 16 16">
+                                <polyline points="8,14 13,14 13,2 3,2 3,8" stroke="#ffffff" stroke-width="2" />
+                                <polygon points="6,8 0,8 3,12" fill="#ffffff" />
+                            </svg>
+                        </button>
+                        <button id="sel-rotate-right" data-title="rotate right" class="icon">
+                            <svg viewBox="0 0 16 16">
+                                <polyline points="8,14 3,14 3,2 13,2 13,8" stroke="#ffffff" stroke-width="2" />
+                                <polygon points="10,8 16,8 13,12" fill="#ffffff" />
+                            </svg>
+                        </button>
+                        <button id="sel-rotate-180" data-title="rotate 180" class="icon">
+                            <svg viewBox="0 0 16 16">
+                                <path d="M1,6 A7,7,0,0,1,14,5" fill="transparent" stroke="#ffffff" />
+                                <polygon points="16,1 11,6 16,6" fill="#ffffff" stroke="#ffffff" />
+                                <path d="M15,10 A7,7,0,0,1,2,11" fill="transparent" stroke="#ffffff" />
+                                <polygon points="0,15 5,10 0,10" fill="#ffffff" stroke="#ffffff" />
+                            </svg>
+                        </button>
+                        <button id="sel-flip-diagonal" data-title="flip diagonal" class="icon">
+                            <svg viewBox="0 0 16 16">
+                                <line x1="1" y1="10" x2="10" y2="1" stroke="#ffffff" stroke-width="2" />
+                                <polygon points="5,0 11,0 11,6" fill="#ffffff" />
+                                <line x1="15" y1="6" x2="7" y2="13" stroke="#ffffff" stroke-width="2" />
+                                <polygon points="11,15 5,15 5,9" fill="#ffffff" />
+                            </svg>
+                        </button>
+                        <button id="sel-flip-anti-diagonal" data-title="flip anti-diagonal" class="icon">
+                            <svg viewBox="0 0 16 16">
+                                <line x1="15" y1="10" x2="6" y2="1" stroke="#ffffff" stroke-width="2" />
+                                <polygon points="11,0 5,0 5,6" fill="#ffffff" />
+                                <line x1="1" y1="6" x2="9" y2="13" stroke="#ffffff" stroke-width="2" />
+                                <polygon points="5,15 11,15 11,9" fill="#ffffff" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div id="bottom">
+                <input type="range" id="gen-slider" min="0" max="1" step="1" value="0" list="gen-slider-markers" />
+                <datalist id="gen-slider-markers"></datalist>
+                <div id="info-pos"></div>
+            </div>
+        </div>
+        <div id="right">
             <div id="cursor-buttons-wrapper">
                 <button id="cursor-pan" class="icon selected">
                     <svg viewBox="0 0 17 17">
@@ -281,34 +491,16 @@ body {
                     </svg>
                 </button>
             </div>
-            <open-close id="file-menu">
-                <div slot="name">File</div>
-                <button id="file-new" class="menu">New</button>
-                <button id="file-open" class="menu">Open...</button>
-                <button id="file-save" class="menu">Save</button>
-                <button id="file-export" class="menu">Export...</button>
-            </open-close>
-            <button id="search-button">Search</button>
-        </div>
-        <div id="center">
-            <div id="top">
-                <div id="info-scale"></div>
-                <button id="info-rule"></button>
-                <div id="info-size"></div>
+            <div id="state-pickers-wrapper">
+                <state-picker value="u"></state-picker>
+                <div id="set-cell-state-pickers">
+                    <state-picker value="s0"></state-picker>
+                    <state-picker value="s1"></state-picker>
+                </div>
             </div>
-            <canvas id="main"></canvas>
-            <div id="bottom">
-                <input type="range" id="gen-slider" min="0" max="1" step="1" value="0" list="gen-slider-markers" />
-                <datalist id="gen-slider-markers"></datalist>
-                <div id="info-pos"></div>
-            </div>
-        </div>
-        <div id="right">
-            <state-picker value="u"></state-picker>
-            <state-picker value="s0"></state-picker>
-            <state-picker value="s1"></state-picker>
         </div>
         <script>'use strict';(()=>{let o=console.error;function printError(e){let x=String(e instanceof Error?('stack' in e?e.stack:e):e).replaceAll('about:srcdoc','main').replaceAll(/file:\/\/\/media\/fuse\/drivefs-[0-9a-f]+\/root\/code\//g,'');for(let m of x.matchAll(/data:text\/javascript;base64,([a-zA-Z0-9+/=]+)/g)){let f=atob(m[1]);x=x.replaceAll(m[0],f.slice(2,f.indexOf('*/')))+(x.toLowerCase().includes('failed to fetch')?'\\n\\n'+f:'');}if(document.readyState!=='complete'){alert(x);}else if(console.error===o){document.querySelectorAll('body > *').forEach(x=>x.remove());let t=document.createElement('pre');t.style.color='red';t.style.paddingLeft='15px';t.style.paddingBottom='15px';t.style.fontFamily="'Courier New',Courier,monospace";t.style.fontSize='14px';t.textContent=x;document.body.appendChild(t);document.body.style.overflowY='auto';}else{console.error(x);}let l=setInterval(()=>{});for(let i=1;i<=l;i++)clearInterval(i);l=requestAnimationFrame(()=>{});for(let i=1;i<=l;i++)cancelAnimationFrame(i);onkeydown=()=>{};onkeyup=()=>{};onmousemove=()=>{};onmousedown=()=>{};onmouseup=()=>{};if(typeof running==='boolean')running=false;};window.addEventListener('error',e=>{printError(e.error);return true;});window.addEventListener('unhandledrejection',e=>{e.preventDefault();printError(e.reason);});})()</script>
         <script type="module" src="index.js"></script>
     </body>
+</html>
 </html>

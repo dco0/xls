@@ -1,9 +1,10 @@
 
+import './globals.d.ts';
 
 import {showOpenFilePicker, showSaveFilePicker} from 'file-system-access';
-import {unparseMAPRuleFull} from '../lifeweb/lib/index.js';
 
-import {Grid, EditorData, ULP, parseULP} from './base.js';
+import {assertNever, OFF, Coord, GridRegion, Grid, EditorData, ULP, Cell} from './base.js';
+import {loadULP as parseULP} from './fileformats.js';
 
 
 function getElement(id: string): HTMLElement;
@@ -26,54 +27,64 @@ let canvas = getElement('main', 'canvas');
 let ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
 ctx.imageSmoothingEnabled = false;
 
+// current state
 let ulp = new ULP(2);
 let editorData = new EditorData();
 ulp.editorData = editorData;
 let grid = editorData.grid;
 
-function loadULP(ulp_: ULP): void {
-    ulp = ulp_;
-    if (ulp.editorData === undefined) {
-        editorData = new EditorData();
-        ulp.editorData = editorData;
-    } else {
-        editorData = ulp.editorData;
-    }
-    grid = editorData.grid;
-    updateGenerationCount();
-    updateRuleDisplay();
-}
-
-// current editing and rendering state variables
-
+// current position
 let currentGen = 0;
-
 let scale: number = 32;
-let zoomThreshold: number = 10;
-let zoomStrength: number = 0.2;
-let topLeftX: number = 10;
-let topLeftY: number = 5;
+let topLeft: Coord = new Coord(0, 10, 5);
 let pixelHeight: number = 1;
 let pixelWidth: number = 1;
+let displayOffset: Coord = new Coord(0, 0, 0);
 
+// current mouse information
 let cursorMode: 'pan' | 'edit' | 'select' = 'pan';
-let mouseX: number = 0;
-let mouseY: number = 0;
+let mousePos: Coord = new Coord(0, 0, 0);
 let isDragging: boolean = false;
-let dragStart: [number, number];
-let dragOffsetStart: [number, number];
+let dragStartScreen: [number, number];
+let dragStartGrid: Coord;
+let dragStartTopLeft: Coord;
 let drawState: string = 'u';
+let sel: GridRegion | undefined = undefined;
+
+// undo/redo setup
+interface UndoState {
+    ulp: ULP;
+}
+let undoBuffer: UndoState[] = [];
+let redoBuffer: UndoState[] = [];
+function getCurrentUndoState(): UndoState {
+    return {
+        ulp: ulp.copy(),
+    };
+}
+function pushUndo(): void {
+    undoBuffer.push(getCurrentUndoState());
+}
+function applyUndo(state: UndoState): void {
+    loadNewULP(state.ulp);
+}
 
 // configuration
-
 let config = new class {
     showGridlines: boolean = true;
 };
 
 /*
-format:
+
+types:
     u - unknown
     s(n) - state n
+
+modifiers (they go as prefixes):
+    n - noclause
+    e - error
+    i(n)- inferred state n
+
 */
 
 let cellStateData: {[key: string]: [name: string, color: string]} = {
@@ -81,6 +92,60 @@ let cellStateData: {[key: string]: [name: string, color: string]} = {
     's0': ['off', '#000000'],
     's1': ['on', '#ffffff'],
 };
+
+type ParsedState = {noclause: boolean, error: boolean, inferred: number | undefined} & (
+    | {type: 'unknown'}
+    | {type: 'cell', state: number}
+);
+
+let stateCache = new Map<string, ParsedState>();
+function parseState(state: string): ParsedState {
+    let cached = stateCache.get(state);
+    if (cached !== undefined) {
+        return cached;
+    }
+    let fullState = state;
+    let match: RegExpMatchArray | null;
+    let noclause = false;
+    let error = false;
+    let inferred: number | undefined = undefined;
+    while (state.length > 0) {
+        if (state.startsWith('n')) {
+            state = state.slice(1);
+            noclause = true;
+        } else if (state.startsWith('e')) {
+            state = state.slice(1);
+            error = true;
+        } else if (match = state.match(/^i(\d+)/)) {
+            state = state.slice(match[0].length);
+            inferred = parseInt(match[1]);
+        } else {
+            break;
+        }
+    }
+    let out: ParsedState;
+    if (state === 'u') {
+        out = {noclause, error, inferred, type: 'unknown'};
+    } else if (match = state.match(/^s(\d+)$/)) {
+        out = {noclause, error, inferred, type: 'cell', state: parseInt(match[1])};
+    } else {
+        throw new Error(`Invalid state: '${state}'`);
+    }
+    stateCache.set(fullState, out);
+    return out;
+}
+
+// resize handler
+function updateSizes(): void {
+    let bb = canvas.getBoundingClientRect();
+    canvas.height = Math.min(bb.bottom, window.innerHeight) - bb.top;
+    canvas.width = Math.min(bb.right, window.innerWidth) - bb.left;
+    pixelHeight = canvas.height / scale;
+    pixelWidth = canvas.width / scale;
+    updateScaleDisplay();
+}
+window.addEventListener('resize', updateSizes);
+(new ResizeObserver(updateSizes)).observe(canvas);
 
 
 // the custom element for folders
@@ -146,63 +211,174 @@ class OpenCloseElement extends HTMLElement {
 customElements.define('open-close', OpenCloseElement);
 
 
-// resize handler
-
-function updateSizes(): void {
-    let bb = canvas.getBoundingClientRect();
-    canvas.height = Math.min(bb.bottom, window.innerHeight) - bb.top;
-    canvas.width = Math.min(bb.right, window.innerWidth) - bb.left;
-    pixelHeight = canvas.height / scale;
-    pixelWidth = canvas.width / scale;
-}
-
-window.addEventListener('resize', updateSizes);
-
-(new ResizeObserver(updateSizes)).observe(canvas);
-
-
 // rendering
 
-function drawGrid(grid: Grid<string>, t: number, drawX: number, drawY: number): void {
-    ctx.save();
-    let xOffset = topLeftX + drawX;
-    let yOffset = topLeftY + drawY;
-    let xMod = xOffset % 1;
-    let yMod = yOffset % 1;
-    ctx.scale(scale, scale);
-    ctx.translate(xMod, yMod);
-    let e = 1/scale;
-    xOffset -= xMod;
-    yOffset -= yMod;
+function _drawGrid(grid: Grid<string>, offset: Coord): void {
     for (let screenY = -1; screenY < pixelHeight + 1; screenY++) {
         for (let screenX = -1; screenX < pixelWidth + 1; screenX++) {
-            let x = screenX - xOffset;
-            let y = screenY - yOffset;
+            let x = screenX - offset.x;
+            let y = screenY - offset.y;
             if (grid.isInBounds(x, y)) {
-                ctx.fillStyle = cellStateData[grid.get(t, x, y)][1];
-                ctx.fillRect(screenX - e, screenY - e, 1 + e*2, 1 + e*2);
+                ctx.fillStyle = cellStateData[grid.get(currentGen, x, y)][1];
+                ctx.fillRect(screenX, screenY, 1, 1);
             }
         }
     }
-    if (config.showGridlines && scale > 8) {
-        for (let screenY = -1; screenY < pixelHeight + 1; screenY++) {
-            for (let screenX = -1; screenX < pixelWidth + 1; screenX++) {
-                let x = screenX - xOffset + editorData.xOffset;
-                let y = screenY - yOffset + editorData.yOffset;
-                ctx.fillStyle = x % 8 === 0 ? '#7f7f7f' : '#3f3f3f';
-                ctx.fillRect(screenX - e, screenY - e, 2*e, 1 + e*2);
-                ctx.fillStyle = y % 8 === 0 ? '#7f7f7f' : '#3f3f3f';
-                ctx.fillRect(screenX - e, screenY - e, 1 + e*2, e*2);
-            }
-        }
-    }
-    ctx.restore();
 }
 
 function render(): void {
+    // epsilon
+    let e = 1/scale;
+    // draw black background
     ctx.fillStyle = 'black';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    drawGrid(grid, currentGen, 0, 0);
+    // adjust canvas
+    ctx.save();
+    let offset = topLeft;
+    let mod = new Coord(offset.t, offset.x % 1, offset.y % 1);
+    ctx.scale(scale, scale);
+    ctx.translate(mod.x, mod.y);
+    offset = offset.sub(mod);
+    // draw main grid cells
+    _drawGrid(grid, offset);
+    // draw gridlines
+    if (config.showGridlines && scale > 8) {
+        // horizontal
+        for (let screenY = -1; screenY < pixelHeight + 1; screenY++) {
+            let y = screenY - offset.y + displayOffset.y;
+            ctx.fillStyle = y % 8 === 0 ? '#7f7f7f' : '#3f3f3f';
+            ctx.fillRect(-1, screenY, pixelWidth + 2, e);
+        }
+        // vertical
+        for (let screenX = -1; screenX < pixelWidth + 1; screenX++) {
+            let x = screenX - offset.x + displayOffset.x;
+            ctx.fillStyle = x % 8 === 0 ? '#7f7f7f' : '#3f3f3f';
+            ctx.fillRect(screenX, -1, e, pixelHeight + 2);
+        }
+    }
+    // draw selection
+    if (sel) {
+        let {x, y, width, height} = sel;
+        ctx.fillStyle = '#00ff007f';
+        ctx.fillRect(x + offset.x, y + offset.y, width, height);
+    }
+    // end
+    ctx.restore();
+}
+
+
+// shift key detection
+
+let shiftKeyPressed = false;
+
+window.addEventListener('keydown', event => {
+    if (event.key === 'Shift') {
+        shiftKeyPressed = true;
+    }
+});
+
+window.addEventListener('keyup', event => {
+    if (event.key === 'Shift') {
+        shiftKeyPressed = false;
+    }
+});
+
+
+// backend
+
+function getSelWithShiftKey(): GridRegion | undefined {
+    if (sel === undefined) {
+        return undefined;
+    } else {
+        if (shiftKeyPressed) {
+            let out = new GridRegion(sel);
+            out.t = 0;
+            out.gens = grid.gens;
+            return out;
+        } else {
+            return sel;
+        }
+    }
+}
+
+function setCell(pos: Coord, state: string): void {
+    grid.set(pos, state);
+    let data = parseState(state);
+    let prev = ulp.grid.get(pos);
+    switch (data.type) {
+        case 'unknown':
+            ulp.setVar(prev, ulp.getNewVar());
+            break;
+        case 'cell':
+            ulp.setVar(prev, new Cell(data.state));
+            break;
+        default:
+            assertNever(data);
+    }
+}
+
+function ensureCanFit(x: number, y: number): [number, number] {
+    if (x < 0 || y < 0) {
+        let offset = new Coord(0, Math.max(0, -x), Math.max(0, -y));
+        x = Math.max(x, 0);
+        y = Math.max(y, 0);
+        displayOffset = displayOffset.sub(offset);
+        topLeft = topLeft.sub(offset);
+        mousePos = mousePos.add(offset);
+        dragStartGrid = dragStartGrid.add(offset);
+        dragStartTopLeft = dragStartTopLeft.add(offset);
+        if (sel !== undefined) {
+            sel = sel.add(offset);
+        }
+        grid.expand({top: offset.y, left: offset.x}, 's0');
+        ulp.grid.expand({top: offset.y, left: offset.x}, OFF);
+        updateSizeDisplay();
+    }
+    if (x >= grid.width || y >= grid.height) {
+        grid.expand({
+            bottom: Math.max(0, y - grid.height + 1),
+            right: Math.max(0, x - grid.width + 1),
+        }, 's0');
+        updateSizeDisplay();
+    }
+    return [x, y];
+}
+
+function ensureCanFitRegion(region: GridRegion): GridRegion {
+    region = region.copy();
+    let newXY = ensureCanFit(region.x, region.y);
+    region.x = newXY[0];
+    region.y = newXY[1];
+    // no need to use the offset because it must be bigger than the previous
+    ensureCanFit(region.x + region.width, region.y + region.height);
+    return region;
+}
+
+function getRegion(region: GridRegion): string[][][] {
+    region = ensureCanFitRegion(region);
+    let out: string[][][] = [];
+    for (let t = 0; t < region.gens; t++) {
+        let layer: string[][] = [];
+        for (let y = 0; y < region.height; y++) {
+            layer.push(grid.data[t + region.t][y + region.y].slice(region.x, region.x + region.width));
+        }
+        out.push(layer);
+    }
+    return out;
+}
+
+function setRegion(region: GridRegion, value: string | string[][][]): void {
+    region = ensureCanFitRegion(region);
+    for (let pos of region) {
+        let state: string;
+        if (typeof value === 'string') {
+            state = value;
+        } else {
+            let {t, x, y} = pos.sub(region.start);
+            state = value[t][y][x];
+        }
+        setCell(pos, state);
+    }
 }
 
 
@@ -241,70 +417,120 @@ let prevEditY: number | undefined = undefined;
 let drawDeleteMode = false;
 
 function editCell(isStart: boolean) {
-    let x = mouseX;
-    let y = mouseY;
+    let {x, y} = mousePos;
     if (!isStart && x === prevEditX && y === prevEditY) {
         return;
     }
-    prevEditX = x;
-    prevEditY = y;
-    if (x < 0 || y < 0) {
-        let x2 = Math.max(0, -x);
-        let y2 = Math.max(0, -y);
-        topLeftX -= x2;
-        topLeftY -= y2;
-        mouseX -= x2;
-        mouseY -= y2;
-        editorData.xOffset -= x2;
-        editorData.yOffset -= y2;
-        grid.expand({
-            top: y2,
-            left: x2,
-        }, 's0');
-        x = Math.max(x, 0);
-        y = Math.max(y, 0);
-    }
+    [x, y] = ensureCanFit(x, y);
     if (isStart) {
         let oldState = grid.getAllowOOB(currentGen, x, y) ?? 's0';
         drawDeleteMode = oldState === drawState;
     }
-    if (x >= grid.width || y >= grid.height) {
-        grid.expand({
-            bottom: Math.max(0, y - grid.height + 1),
-            right: Math.max(0, x - grid.width + 1),
-        }, 's0');
+    prevEditX = x;
+    prevEditY = y;
+    if (shiftKeyPressed) {
+        for (let t = 0; t < grid.gens; t++) {
+            setCell(new Coord(t, x, y), drawDeleteMode ? 's0' : drawState);
+        }
+    } else {
+        setCell(new Coord(currentGen, x, y), drawDeleteMode ? 's0' : drawState);
     }
-    grid.set(currentGen, x, y, drawDeleteMode ? 's0' : drawState);
+}
+
+function rightClickAction(): void {
+    let oldState = grid.getAllowOOB(mousePos) ?? 's0';
+    let region = getSelWithShiftKey();
+    if (region === undefined) {
+        region = grid.getRegionAtTime(currentGen);
+        if (shiftKeyPressed) {
+            region.t = 0;
+            region.gens = grid.gens;
+        }
+    }
+    for (let pos of region) {
+        if (grid.get(pos) === oldState) {
+            setCell(pos, drawState);
+        }
+    }
 }
 
 let mouseIsInCanvas = false;
 
+let selectMenuElt = getElement('select-menu');
+
 canvas.addEventListener('mousedown', event => {
     if (event.buttons === 1) {
+        // left click
         isDragging = true;
-        dragStart = [event.clientX, event.clientY];
-        dragOffsetStart = [topLeftX, topLeftY];
+        dragStartScreen = [event.clientX, event.clientY];
+        dragStartGrid = mousePos;
+        dragStartTopLeft = topLeft;
         if (cursorMode === 'edit') {
+            pushUndo();
             editCell(true);
         }
+    } else if (event.buttons === 2) {
+        // right click
+        pushUndo();
+        rightClickAction();
+    } else if (event.buttons === 4) {
+        // middle click
+        drawState = grid.getAllowOOB(mousePos) ?? 's0';
     }
 });
 
-canvas.addEventListener('mouseup', () => {
+canvas.addEventListener('mouseup', event => {
     isDragging = false;
+    if (cursorMode === 'select') {
+        pushUndo();
+        if (event.clientX === dragStartScreen[0] && event.clientY === dragStartScreen[1]) {
+            sel = undefined;
+            selectMenuElt.style.display = 'none';
+        }
+    }
 });
 
 canvas.addEventListener('mousemove', event => {
     mouseIsInCanvas = true;
     let rect = canvas.getBoundingClientRect();
-    mouseX = Math.floor((event.clientX - rect.left - topLeftX * scale) / scale);
-    mouseY = Math.floor((event.clientY - rect.top - topLeftY * scale) / scale);
+    mousePos = new Coord(
+        currentGen,
+        Math.floor((event.clientX - rect.left - topLeft.x * scale) / scale),
+        Math.floor((event.clientY - rect.top - topLeft.y * scale) / scale),
+    );
+    updatePosDisplay();
     if (isDragging) {
         if (cursorMode === 'pan') {
-            topLeftX = dragOffsetStart[0] + (event.clientX - dragStart[0]) / scale;
-            topLeftY = dragOffsetStart[1] + (event.clientY - dragStart[1]) / scale;
+            topLeft = dragStartTopLeft.add(new Coord(
+                0,
+                (event.clientX - dragStartScreen[0]) / scale,
+                (event.clientY - dragStartScreen[1]) / scale,
+            ));
         } else if (cursorMode === 'edit') {
+            pushUndo();
             editCell(false);
+        } else if (cursorMode === 'select') {
+            let {x: startX, y: startY} = dragStartGrid;
+            let {x: endX, y: endY} = mousePos;
+            if (startX > endX) {
+                let temp = startX;
+                startX = endX;
+                endX = temp;
+            }
+            if (startY > endY) {
+                let temp = startY;
+                startY = endY;
+                endY = temp;
+            }
+            sel = new GridRegion({
+                x: startX,
+                y: startY,
+                t: currentGen,
+                width: endX - startX + 1,
+                height: endY - startY + 1,
+                gens: 1,
+            });
+            selectMenuElt.style.display = 'flex';
         }
     }
 });
@@ -312,13 +538,18 @@ canvas.addEventListener('mousemove', event => {
 canvas.addEventListener('mouseenter', event => {
     mouseIsInCanvas = true;
     let rect = canvas.getBoundingClientRect();
-    mouseX = Math.floor((event.clientX - rect.left - topLeftX * scale) / scale);
-    mouseY = Math.floor((event.clientY - rect.top - topLeftY * scale) / scale);
+    mousePos = new Coord(
+        currentGen,
+        Math.floor((event.clientX - rect.left - topLeft.x * scale) / scale),
+        Math.floor((event.clientY - rect.top - topLeft.y * scale) / scale)
+    );
+    updatePosDisplay();
 });
 
 canvas.addEventListener('mouseleave', () => {
     mouseIsInCanvas = false;
     isDragging = false;
+    updatePosDisplay();
 });
 
 let wheelEvent: WheelEvent | undefined = undefined;
@@ -330,25 +561,71 @@ canvas.addEventListener('wheel', event => {
     wheelEvent = event;
 });
 
+const ZOOM_THRESHOLD = 10;
+const ZOOM_STRENGTH = 0.3;
 function applyWheel(): void {
-    if (wheelEvent && Math.abs(totalDeltaY) > zoomThreshold) {
+    if (wheelEvent && Math.abs(totalDeltaY) > ZOOM_THRESHOLD) {
         let rect = canvas.getBoundingClientRect();
         let mouseX = wheelEvent.clientX - rect.left;
         let mouseY = wheelEvent.clientY - rect.top;
-        let scaleAmount = totalDeltaY < 0 ? (1 + zoomStrength) : (1 - zoomStrength);
+        let scaleAmount = totalDeltaY < 0 ? (1 + ZOOM_STRENGTH) : (1 - ZOOM_STRENGTH);
         let newScale = scale * scaleAmount;
         // newScale = Math.min(canvas.height / 8, newScale);
-        let x = mouseX / scale - topLeftX;
-        let y = mouseY / scale - topLeftY;
-        topLeftX = mouseX / newScale - x;
-        topLeftY = mouseY / newScale - y;
+        topLeft = new Coord(
+            currentGen,
+            mouseX / newScale - (mouseX / scale - topLeft.x),
+            mouseY / newScale - (mouseY / scale - topLeft.y),
+        );
         scale = newScale;
         pixelHeight = canvas.height / scale;
         pixelWidth = canvas.width / scale;
         totalDeltaY = 0;
         wheelEvent = undefined;
+        updateScaleDisplay();
     }
 }
+
+
+// selection manipulation
+
+getElement('sel-cancel').addEventListener('click', () => {
+    pushUndo();
+    sel = undefined;
+    selectMenuElt.style.display = 'none';
+});
+
+function moveSelection(by: Coord): void {
+    let region = getSelWithShiftKey() as GridRegion;
+    let data = getRegion(region);
+    setRegion(region, 's0');
+    setRegion(region.add(by), data);
+    sel = (sel as GridRegion).add(by);
+}
+
+getElement('sel-move-up').addEventListener('click', () => {
+    pushUndo();
+    moveSelection(new Coord(0, 0, -1));
+});
+
+getElement('sel-move-down').addEventListener('click', () => {
+    pushUndo();
+    moveSelection(new Coord(0, 0, 1));
+});
+
+getElement('sel-move-left').addEventListener('click', () => {
+    pushUndo();
+    moveSelection(new Coord(0, -1, 0));
+});
+
+getElement('sel-move-right').addEventListener('click', () => {
+    pushUndo();
+    moveSelection(new Coord(0, 1, 0));
+});
+
+getElement('sel-clear').addEventListener('click', () => {
+    pushUndo();
+    setRegion(sel as GridRegion, 's0');
+});
 
 
 // generation slider
@@ -372,20 +649,17 @@ function updateGenerationCount(): void {
 }
 
 
-// rule changing
+// info bars
 
 let ruleElt = getElement('info-rule');
 
-function updateRuleDisplay(): void {
-    let func = ulp.getRuleFunc();
-    let trs = new Uint8Array(func.table.filter((_, i) => i % 2 === 0).map(x => x > 1 ? 2 : x));
-    let min = unparseMAPRuleFull(trs.map(x => x === 2 ? 0 : x), 2);
-    let max = unparseMAPRuleFull(trs.map(x => x === 2 ? 1 : x), 2);
-    if (min === max) {
-        ruleElt.textContent = min;
-    } else {
-        ruleElt.textContent = `${min} to ${max}`;
-    }
+function setRule(rule: string): void {
+    let func = ulp.addRuleClauseFunc(rule);
+    ulp.clauseFuncs.pop();
+    ulp.clauseFuncs[ulp.ruleFuncIndex] = func;
+    ulp.removeAllRuleClauses();
+    ulp.addAllRuleClauses();
+
 }
 
 ruleElt.addEventListener('click', () => {
@@ -393,20 +667,11 @@ ruleElt.addEventListener('click', () => {
     if (!rule) {
         return;
     }
-    let func = ulp.addRuleClauseFunc(rule);
-    ulp.clauseFuncs.pop();
-    ulp.clauseFuncs[ulp.ruleFuncIndex] = func;
-    updateRuleDisplay();
+    setRule(rule);
 });
 
-
-// status bar
-
 let infoScaleElt = getElement('info-scale');
-let infoPosElt = getElement('info-pos');
-let infoSizeElt = getElement('info-size');
-
-function updateStatusBars(): void {
+function updateScaleDisplay(): void {
     let text: string;
     if (scale < 0.00001) {
         text = scale.toExponential();
@@ -424,10 +689,19 @@ function updateStatusBars(): void {
         text = scale.toExponential();
     }
     infoScaleElt.textContent = `scale = ${text}`;
+}
+
+let infoPosElt = getElement('info-pos');
+function updatePosDisplay(): void {
     infoPosElt.textContent = `t = ${currentGen}`;
     if (mouseIsInCanvas) {
-        infoPosElt.textContent += `, x = ${mouseX + editorData.xOffset}, y = ${mouseY + editorData.yOffset}`;
+        let pos = mousePos.add(displayOffset);
+        infoPosElt.textContent += `, x = ${pos.x}, y = ${pos.y}`;
     }
+}
+
+let infoSizeElt = getElement('info-size');
+function updateSizeDisplay(): void {
     infoSizeElt.textContent = `width = ${grid.width}, height = ${grid.height}, gens = ${grid.gens}`;
 }
 
@@ -506,7 +780,7 @@ getElement('file-new').addEventListener('click', () => {
             return;
         }
     }
-    loadULP(new ULP(2));
+    loadNewULP(new ULP(2));
     fileMenuElt.open = false;
 });
 
@@ -514,7 +788,7 @@ getElement('file-open').addEventListener('click', async () => {
     fileHandle = (await showOpenFilePicker())[0];
     let file = await fileHandle.getFile();
     let text = await file.text();
-    loadULP(parseULP(text));
+    loadNewULP(parseULP(text));
     fileMenuElt.open = false;
 });
 
@@ -534,12 +808,87 @@ getElement('file-export').addEventListener('click', () => {
 });
 
 
+// tooltip fixing
+
+document.querySelectorAll('[data-title]').forEach(elt => {
+    elt.addEventListener('mouseenter', () => {
+        let rect = elt.getBoundingClientRect();
+        if (rect.bottom > window.innerHeight/2) {
+            elt.classList.add('tooltip-top');
+        } else {
+            elt.classList.remove('tooltip-top');
+        }
+    });
+});
+
+
+// keybinds
+
+let keybinds: {[key: string]: (event: KeyboardEvent) => void} = {
+
+    // undo/redo
+    'Ctrl-z'() {
+        let value = undoBuffer.pop();
+        if (value !== undefined) {
+            redoBuffer.push(getCurrentUndoState());
+            applyUndo(value);
+        }
+    },
+    'Ctrl-Shift-z'() {
+        let value = redoBuffer.pop();
+        if (value) {
+            pushUndo();
+            applyUndo(value);
+        }
+    },
+    'Ctrl-y'() {
+        let value = redoBuffer.pop();
+        if (value) {
+            pushUndo();
+            applyUndo(value);
+        }
+    },
+
+};
+
+window.addEventListener('keydown', event => {
+    let key = event.key;
+    if (event.metaKey) {
+        key = 'Meta-' + key;
+    }
+    if (event.altKey) {
+        key = 'Alt-' + key;
+    }
+    if (event.ctrlKey) {
+        key = 'Ctrl-' + key;
+    }
+    if (key in keybinds) {
+        keybinds[key](event);
+    }
+});
+
+
 // main
+
+function loadNewULP(ulp_: ULP): void {
+    ulp = ulp_;
+    if (ulp.editorData === undefined) {
+        editorData = new EditorData();
+        ulp.editorData = editorData;
+    } else {
+        editorData = ulp.editorData;
+    }
+    grid = editorData.grid;
+    updateGenerationCount();
+    setRule(ulp.getRule()[0]);
+    updateScaleDisplay();
+    updatePosDisplay();
+    updateSizeDisplay();
+}
 
 function frame(): void {
     render();
     applyWheel();
-    updateStatusBars();
     requestAnimationFrame(frame);
 }
 
@@ -550,7 +899,7 @@ window.addEventListener('load', () => {
 
 ulp = new ULP(2);
 ulp.addRuleClauseFunc('B3/S23');
-loadULP(ulp);
+loadNewULP(ulp);
 grid.expand({end: 3, bottom: 3, right: 3}, 's0');
 updateGenerationCount();
 grid.set(0, 1, 0, 's1');
