@@ -2,7 +2,6 @@
 #pragma once
 
 #include <stddef.h>
-#include <errno.h>
 #include <stdint.h>
 #include <inttypes.h>
 #include <ctype.h>
@@ -183,53 +182,34 @@ class ULPParser {
 private:
 
     ULP& out;
-    FILE* file;
+    char* text;
+    size_t len;
+    size_t pos;
 
 public:
 
-    ULPParser(ULP& ulp, FILE* file) : out(ulp) {
-        this->file = file;
+    ULPParser(ULP& ulp, char* text) : out(ulp) {
+        this->text = text;
+        len = strlen(text);
+        pos = 0;
     }
 
 private:
 
-    void check_ferror() {
-        if (ferror(file)) {
-            fclose(file);
-            error("Could not read ULP (possibly corrupted)");
-        }
-    }
-
-    long e_ftell() {
-        long out = ftell(file);
-        if (out == -1L) {
-            fclose(file);
-            error("ftell() failed while parsing ULP: %s", strerror(errno));
-        }
-        return out;
-    }
-
-    void e_fseek(long offset, int whence) {
-        int failed = fseek(file, offset, whence);
-        if (failed != 0) {
-            fclose(file);
-            error("fseek() failed while parsing ULP: %s", strerror(errno));
+    int next() {
+        if (pos >= len) {
+            return EOF;
+        } else {
+            int out = text[pos];
+            pos++;
+            return out;
         }
     }
 
     int _get_ulp_error_line() {
-        long error_pos = e_ftell();
-        e_fseek(0, SEEK_SET);
         int out = 1;
-        while (true) {
-            long current_pos = e_ftell();
-            if (current_pos >= error_pos) {
-                break;
-            }
-            int c = fgetc(file);
-            if (c == EOF) {
-                break;
-            } else if (c == '\n') {
+        for (size_t i = 0; i < pos; i++) {
+            if (text[i] == '\n') {
                 out++;
             }
         }
@@ -237,7 +217,6 @@ private:
     }
 
     [[gnu::format(printf, 2, 3)]] void _ulp_error(const char* format, ...) {
-        fclose(file);
         va_list args;
         va_start(args, format);
         vprintf(format, args);
@@ -246,6 +225,9 @@ private:
     }
 
     #define ulp_error(format, ...) _ulp_error("Invalid ULP (near line %i): " format "\n    at %s:%i\n", _get_ulp_error_line() __VA_OPT__(,) __VA_ARGS__ , __FILE__ , __LINE__);
+
+    // we need to add special code that adds in %n to determine how much to add to the string
+    // and for read_item, whether the correct number of characters was read for 0-argument format strings
 
     int get_format_arg_count(const char* format) {
         int out = 0;
@@ -261,29 +243,25 @@ private:
         return out;
     }
 
-    // we need to add special code for read_item that adds in %n to determine
-    // whether the correct number of characters was read for 0-argument format strings
-    // we don't need to do this for read_line because that forces it to be a full line
-
-    int read_item_count = 0;
+    int read_count = 0;
 
     [[gnu::format(scanf, 2, 3)]] bool _read_item(const char* format, ...) {
-        long start_pos = e_ftell();
-        // run vfscanf
+        long start_pos = pos;
+        // run vsscanf
         va_list args;
         va_start(args, format);
-        int value = vfscanf(file, format, args);
+        int value = vsscanf(text, format, args);
         va_end(args);
         if (value == EOF) {
-            check_ferror();
-            e_fseek(start_pos, SEEK_SET);
+            pos = start_pos;
             return false;
         }
         int count = get_format_arg_count(format);
         if (value == count) {
+            pos += read_count;
             if (count == 0) {
                 // subtract 3 because implicit whitespace and %n
-                if (read_item_count >= ((int)strlen(format) - 3)) {
+                if (read_count >= ((int)strlen(format) - 3)) {
                     return true;
                 } else {
                     return false;
@@ -292,72 +270,71 @@ private:
                 return true;
             }
         } else {
-            e_fseek(start_pos, SEEK_SET);
+            pos = start_pos;
             return false;
         }
     }
 
-    #define read_item(format, ...) _read_item(" " format "%n" __VA_OPT__(,) __VA_ARGS__ , &read_item_count)
+    #define read_item(format, ...) _read_item(" " format "%n" __VA_OPT__(,) __VA_ARGS__ , &read_count)
 
-    [[gnu::format(scanf, 2, 3)]] bool read_line(const char* format, ...) {
-        long start_pos = e_ftell();
-        // run vfscanf
+    [[gnu::format(scanf, 2, 3)]] bool _read_line(const char* format, ...) {
+        size_t start_pos = pos;
+        // run vsscanf
         va_list args;
         va_start(args, format);
-        int value = vfscanf(file, format, args);
+        int value = vsscanf(text, format, args);
         va_end(args);
         if (value == EOF) {
-            check_ferror();
-            e_fseek(start_pos, SEEK_SET);
+            pos = start_pos;
             return false;
         }
-        // printf("Testing '%s': %i out of %i\n", format, value, format_args);
         if (value == get_format_arg_count(format)) {
+            pos += read_count;
             // eat trailing whitespace on the line
             // it must find a newline or EOF!
             bool found = false;
             while (true) {
-                int c = fgetc(file);
-                if (c == EOF) {
-                    check_ferror();
+                if (pos >= len) {
                     found = true;
                     break;
-                } else if (c == '\n') {
-                    ungetc(c, file);
+                }
+                char c = text[pos];
+                if (c == '\n') {
+                    pos++;
                     found = true;
                     break;
                 } else if (isspace(c)) {
+                    pos++;
                     continue;
                 } else {
-                    ungetc(c, file);
                     break;
                 }
             }
             if (found) {
                 return true;
             } else {
-                e_fseek(start_pos, SEEK_SET);
+                pos = start_pos;
                 return false;
             }
         } else {
-            e_fseek(start_pos, SEEK_SET);
+            pos = start_pos;
             return false;
         }
     }
+
+    #define read_line(format, ...) _read_line(" " format "%n" __VA_OPT__(,) __VA_ARGS__ , &read_count)
 
     // all these functions return true if no EOF, false if EOF
 
     bool eat_whitespace() {
         while (true) {
-            int c = fgetc(file);
+            int c = next();
             if (c == EOF) {
-                check_ferror();
-                // we've reached the end of the file
                 return false;
             } else if (isspace(c)) {
                 continue;
             } else {
-                ungetc(c, file);
+                pos--;
                 break;
             }
         }
@@ -421,7 +398,7 @@ private:
                 ulp_error("clauses provided before var_count");
             }
             // determine variable use counts first
-            long start = e_ftell();
+            size_t start = pos;
             std::map<size_t, size_t> use_counts;
             for (size_t i = 0; i < v_size; i++) {
                 size_t func_number;
@@ -444,7 +421,7 @@ private:
                     ulp_error("Extra non-whitespace characters at end of clause");
                 }
             }
-            e_fseek(start, SEEK_SET);
+            pos = start;
             // now allocate the variables
             for (size_t i = graph.max_states; i < graph.var_count; i++) {
                 Variable* var = safe_malloc<Variable>(1, sizeof(Variable) + use_counts[i] * sizeof(VarUse));
@@ -619,6 +596,7 @@ public:
     }
 
     #undef ulp_error
-    #undef check
+    #undef read_item
+    #undef read_line
 
 };

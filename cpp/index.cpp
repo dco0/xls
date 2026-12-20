@@ -47,17 +47,30 @@ int main(int argc, [[maybe_unused]] char** argv) {
             error("Expected exactly 0 command line arguments");
         }
         static char* search_file = const_cast<char*>(SEARCH_FILE_GOES_HERE);
-        FILE* file = fmemopen(search_file, sizeof(search_file) - 1, "r");
+        ULPParser parser = ULPParser(ulp, search_file);
     #else
         if (argc != 2) {
             error("Expected exactly 1 command line argument");
         }
         FILE* file = fopen(argv[1], "r");
+        if (file == NULL) {
+            error("Cannot read search file: %s", strerror(errno));
+        }
+        fseek(file, 0, SEEK_END);
+        long size = ftell(file);
+        if (size < 0) {
+            error("Cannot read search file: %s", strerror(errno));
+        }
+        rewind(file);
+        char* file_text = safe_malloc<char>(size);
+        size_t bytes_read = fread(file_text, 1, size, file);
+        if (bytes_read != (size_t)size) {
+            fclose(file);
+            safe_free(file_text);
+            error("Cannot read search file: %s", strerror(errno));
+        }
+        ULPParser parser = ULPParser(ulp, file_text);
     #endif
-    if (file == NULL) {
-        error("Cannot read search file: %s", strerror(errno));
-    }
-    ULPParser parser = ULPParser(ulp, file);
     parser.parse();
     fclose(file);
     printf("Loaded search: %zu variables, %zu clauses\n", graph.var_count - graph.max_states, graph.clause_count);

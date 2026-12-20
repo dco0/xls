@@ -221,7 +221,7 @@ async function searchForULP(ulp: ULP): Promise<void> {
     } catch (error) {
         process.exit(1);
     }
-    let runCmd = `${getPath('.xls_compiled')} '${getPath('search.ulp')}'`;
+    let runCmd = `${getPath('xls_compiled')} '${getPath('search.ulp')}'`;
     if (options['gdb']) {
         runCmd = `gdb --args ${runCmd}`;
         if (options['file']) {
@@ -255,6 +255,7 @@ if (!MODES.includes(mode)) {
 
 let ulp = new ULP(2);
 ulp.addRuleClauseFunc(minRule);
+ulp.addAllRuleClauses();
 
 if (mode === 'periodic') {
 

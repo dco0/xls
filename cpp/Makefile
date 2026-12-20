@@ -26,7 +26,7 @@ ifeq ($(ASAN), 1)
 endif
 
 SRC = $(MAKEFILE_DIR)/index.cpp
-TARGET = $(MAKEFILE_DIR)/../.xls_compiled
+TARGET = $(MAKEFILE_DIR)/../xls_compiled
 LDFLAGS = -lm
 
 TRACKED_FILES = $(shell find $(MAKEFILE_DIR) -type f)
