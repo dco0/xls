@@ -168,42 +168,132 @@ export class Clause {
 }
 
 
-export interface GridLike<T = Cell> {
+export type EditorCellValue =
+    | {type: 'unknown'}
+    | {type: 'state', state: number}
+    | {type: 'unset'}
+    | {type: 'period', period: number}
+;
 
-    width: number;
-    height: number;
-    gens: number;
+export class EditorCell {
 
-    data: T[][][];
+    readonly ulp: ULP;
+    key: string;
+    value: EditorCellValue;
+    clauseFunc: ClauseFunc | undefined;
+    inferred: false | number | undefined;
 
-    eq(other: GridLike<T>): boolean;
+    constructor(ulp: ULP, value: EditorCellValue, clauseFunc: ClauseFunc | undefined, inferred: false | number | undefined) {
+        this.ulp = ulp;
+        this.value = value;
+        this.clauseFunc = clauseFunc;
+        this.inferred = inferred;
+        this.key = this._getKey();
+        let possibleOut = this.ulp.editorCellMap.get(this.key);
+        if (possibleOut !== undefined) {
+            return possibleOut;
+        }
+        this.ulp.editorCellMap.set(this.key, this);
+    }
 
-    copy(): GridLike<T>;
+    _getKey(): string {
+        let value = this.value;
+        let key = (() => {
+            switch (value.type) {
+                case 'unknown':
+                    return 'u';
+                case 'state':
+                    return `s${value.state}`;
+                case 'unset':
+                    return `v`;
+                case 'period':
+                    return `p${value.period}`;
+                default:
+                    assertNever(value);
+            }
+        })();
+        if (this.clauseFunc === undefined) {
+            key += `-n`;
+        } else {
+            if (this.clauseFunc !== this.ulp.getRuleFunc()) {
+                key += `-f${this.ulp.clauseFuncs.indexOf(this.clauseFunc)}`;
+            }
+        }
+        if (this.inferred !== undefined) {
+            if (this.inferred === false) {
+                key += '-e';
+            } else {
+                key += `-i${this.inferred}`;
+            }
+        }
+        return key;
+    }
 
-    isInBounds(t: number, x: number, y: number): boolean;
-    isInBounds(x: number, y: number): boolean;
-    isInBounds(pos: CoordLike): boolean;
+    static fromKey(ulp: ULP, key: string): EditorCell {
+        let value: EditorCellValue = {type: 'unknown'};
+        let clauseFunc: ClauseFunc | undefined = ulp.getRuleFunc();
+        let inferred: false | number | undefined = undefined;
+        let match: RegExpMatchArray | null;
+        for (let part of key.split('-')) {
+            if (part === 'u') {
+                value = {type: 'unknown'};
+            } else if (match = part.match(/^s(\d+)$/)) {
+                value = {type: 'state', state: Number(match[1])};
+            } else if (part === 'v') {
+                value = {type: 'unset'};
+            } else if (match = part.match(/^p(\d+)$/)) {
+                value = {type: 'period', period: Number(match[1])};
+            } else if (part === 'n') {
+                clauseFunc = undefined;
+            } else if (match = part.match(/^f(\d+)$/)) {
+                clauseFunc = ulp.clauseFuncs[Number(match[1])];
+            } else if (part === 'e') {
+                inferred = false;
+            } else if (match = part.match(/^i(\d+)$/)) {
+                inferred = Number(match[1]);
+            } else {
+                throw new Error(`Invalid editor cell key: '${key}'`);
+            }
+        }
+        return new EditorCell(ulp, value, clauseFunc, inferred);
+    }
 
-    get(t: number, x: number, y: number): T;
-    get(pos: CoordLike): T;
-
-    getAllowOOB(t: number, x: number, y: number): T | undefined;
-    getAllowOOB(pos: CoordLike): T | undefined;
-
-    set(t: number, x: number, y: number, value: T): void;
-    set(pos: CoordLike, value: T): void;
-
-    entries(): IterableIterator<[Coord, T]>;
-    coords(): IterableIterator<Coord>;
-    values(): IterableIterator<T>;
-
-    flipHorizontal(): void;
-    flipVertical(): void;
-    rotateLeft(): void;
-    rotateRight(): void;
-    rotate180(): void;
-    flipDiagonal(): void;
-    flipAntiDiagonal(): void;
+    getName(): string {
+        let out = (() => {
+            let value = this.value;
+            switch (value.type) {
+                case 'unknown':
+                    return `unknown`;
+                case 'state':
+                    if (this.ulp.maxStates === 2) {
+                        if (value.state === 0) {
+                            return `off`;
+                        } else {
+                            return `on`;
+                        }
+                    } else {
+                        return `state ${value.state}`;
+                    }
+                case 'unset':
+                    return `unset`;
+                case 'period':
+                    return `period ${value.period}`;
+                default:
+                    assertNever(value);
+            }
+        })();
+        if (this.clauseFunc === undefined) {
+            out = `noclause ${out}`;
+        }
+        if (this.inferred !== undefined) {
+            if (this.inferred === false) {
+                out = `${out} (error)`;
+            } else {
+                out = `${out} (inferred state ${this.inferred})`;
+            }
+        }
+        return out;
+    }
 
 }
 
@@ -306,7 +396,7 @@ export class GridRegion implements GridRegionLike {
 }
 
 
-export class Grid<T> implements GridLike<T> {
+export class Grid<T>  {
 
     width: number = 0;
     height: number = 0;
@@ -314,7 +404,7 @@ export class Grid<T> implements GridLike<T> {
 
     data: T[][][] = [[]];
     
-    eq(other: GridLike<T>): boolean {
+    eq(other: Grid<T>): boolean {
         if (!(this.width === other.width && this.height === other.height && this.gens === other.gens)) {
             return false;
         }
@@ -727,19 +817,27 @@ export class Options {
 
 export class EditorData {
 
-    grid: Grid<string> = new Grid();
+    grid: Grid<EditorCell> = new Grid();
 
     toString(): string {
-        return [
+        let out: string[] = [];
+        out.push(
             `grid: ${this.grid.width * this.grid.height * this.grid.gens}`,
+            ``,
             ...this.grid.data.flatMap(layer => {
                 return [
                     ...layer.map(row => row.join(' ')),
                     ``,
                 ];
             }),
-            ``,
-        ].join('\n');
+        );
+        return out.join('\n');
+    }
+
+    copy(): EditorData {
+        let out = new EditorData();
+        out.grid = this.grid.copy();
+        return out;
     }
 
 }
@@ -754,13 +852,13 @@ export class ULP {
     clauseFuncs: ClauseFunc[] = [];
     ruleFuncIndex: number = 0;
     clauses: Clause[] = [];
-    ruleClauses: Map<string, Clause> = new Map();
-    assignments: Map<Cell, {value: Cell, invert: boolean}> = new Map();
 
     grid: Grid<Cell>;
-    editorData: EditorData | undefined = undefined;
 
     options: Options;
+
+    editorData: EditorData | undefined = undefined;
+    editorCellMap: Map<string, EditorCell> = new Map();
 
     constructor(maxStates: number) {
         this.maxStates = maxStates;
@@ -776,9 +874,6 @@ export class ULP {
             `max_states = ${this.maxStates}`,
             ``,
             `var_count = ${this.varCount + this.maxStates}`,
-            ``,
-            `assignments: ${this.assignments.size}`,
-            ...this.assignments.entries().map(x => `${x[0]} ${x[1].invert ? '-' : ''}${x[1].value}`),
             ``,
             `funcs: ${this.clauseFuncs.length}`,
             ...this.clauseFuncs.map(func => func.toString()),
@@ -842,10 +937,6 @@ export class ULP {
         return cell.value < this.maxStates;
     }
 
-    getRuleFunc(): ClauseFunc {
-        return this.clauseFuncs[this.ruleFuncIndex];
-    }
-
     getNewVar(): Cell {
         return new Cell(this.maxStates + (this.varCount++));
     }
@@ -862,8 +953,33 @@ export class ULP {
         return out;
     }
 
-    assign(from: Cell, to: Cell, invert: boolean = false): void {
-        this.assignments.set(from, {value: to, invert});
+    reassign(from: Cell, to: Cell): void {
+        if (from.value < this.maxStates) {
+            if (to.value < this.maxStates) {
+                if (from !== to) {
+                    throw new XLSError(`Contradiction detected`);
+                }
+            } else {
+                this.reassign(to, from);
+            }
+            return;
+        }
+        for (let clause of this.clauses) {
+            for (let i = 0; i < clause.data.length; i++) {
+                if (clause.data[i] === from) {
+                    clause.data[i] = to;
+                }
+            }
+        }
+        for (let pos of this.grid.coords()) {
+            if (from === this.grid.get(pos)) {
+                this.grid.set(pos, to);
+            }
+        }
+    }
+
+    getRuleFunc(): ClauseFunc {
+        return this.clauseFuncs[this.ruleFuncIndex];
     }
 
     addRuleClauseFunc(rule: string): LookupTableClauseFunc {
@@ -885,40 +1001,7 @@ export class ULP {
         }
         return func;
     }
-
-    removeAllRuleClauses(): void {
-        let ruleClauses = new Set(this.ruleClauses.values());
-        for (let i = 0; i < this.clauses.length; i++) {
-            let clause = this.clauses[i];
-            if (ruleClauses.has(clause)) {
-                this.clauses.splice(i, 1);
-                i--;
-            }
-        }
-    }
-
-    addAllRuleClauses(): void {
-        let ruleFunc = this.getRuleFunc();
-        for (let coord of this.grid.coords()) {
-            if (coord.t === this.grid.gens - 1) {
-                continue;
-            }
-            let clause = this.addClause(ruleFunc, [
-                this.grid.getAllowOOB(coord.add(new Coord(1, 0, 0))) ?? OFF,
-                this.grid.getAllowOOB(coord.add(new Coord(0, 1, 1))) ?? OFF,
-                this.grid.getAllowOOB(coord.add(new Coord(0, 1, 0))) ?? OFF,
-                this.grid.getAllowOOB(coord.add(new Coord(0, 1, -1))) ?? OFF,
-                this.grid.getAllowOOB(coord.add(new Coord(0, 0, 1))) ?? OFF,
-                this.grid.getAllowOOB(coord.add(new Coord(0, 0, 0))) ?? OFF,
-                this.grid.getAllowOOB(coord.add(new Coord(0, 0, -1))) ?? OFF,
-                this.grid.getAllowOOB(coord.add(new Coord(0, -1, 1))) ?? OFF,
-                this.grid.getAllowOOB(coord.add(new Coord(0, -1, 0))) ?? OFF,
-                this.grid.getAllowOOB(coord.add(new Coord(0, -1, -1))) ?? OFF,
-            ]);
-            this.ruleClauses.set(coord.toString(), clause);
-        }
-    }
-
+    
     getRule(): [string, string] {
         let func = this.getRuleFunc();
         let trs = new Uint8Array(func.table.filter((_, i) => i % 2 === 0).map(x => x > 1 ? 2 : x));
@@ -927,10 +1010,95 @@ export class ULP {
         return [min, max];
     }
 
+    setFromEditorData(): void {
+        let data = this.editorData;
+        if (data === undefined) {
+            throw new Error(`ULP.setFromEditorData() called with no EditorData present in ULP`);
+        }
+        this.varCount = 0;
+        this.clauses = [];
+        // put the cells into the grid
+        this.grid = new Grid();
+        this.grid.expand({bottom: data.grid.height, right: data.grid.width, end: data.grid.gens}, OFF);
+        let periodCellVars = new Map<string, Cell[]>();
+        for (let [pos, cell] of data.grid.entries()) {
+            this.grid.set(pos, (() => {
+                let value = cell.value;
+                switch (value.type) {
+                    case 'unknown':
+                        return this.getNewVar();
+                    case 'state':
+                        return new Cell(value.state);
+                    case 'unset':
+                        return this.getNewVar();
+                    case 'period': {
+                        let period = value.period;
+                        let key = `${pos.x} ${pos.y} ${period}`;
+                        let cached = periodCellVars.get(key);
+                        if (cached !== undefined) {
+                            return cached[pos.t % period];
+                        }
+                        let vars: Cell[] = [];
+                        for (let i = 0; i < period; i++) {
+                            vars.push(this.getNewVar());
+                        }
+                        periodCellVars.set(key, vars);
+                        return vars[pos.t % period];
+                    }
+                    default:
+                        assertNever(value);
+                }
+            })());
+        }
+        // add the rule clauses
+        for (let [pos, cell] of data.grid.entries()) {
+            if (cell.clauseFunc !== undefined) {
+                this.addClause(cell.clauseFunc, [
+                    this.grid.get(pos.add(new Coord(1, 0, 0))),
+                    this.grid.getAllowOOB(pos.add(new Coord(0, 1, 1))) ?? OFF,
+                    this.grid.getAllowOOB(pos.add(new Coord(0, 1, 0))) ?? OFF,
+                    this.grid.getAllowOOB(pos.add(new Coord(0, 1, -1))) ?? OFF,
+                    this.grid.getAllowOOB(pos.add(new Coord(0, 0, 1))) ?? OFF,
+                    this.grid.get(pos),
+                    this.grid.getAllowOOB(pos.add(new Coord(0, 0, -1))) ?? OFF,
+                    this.grid.getAllowOOB(pos.add(new Coord(0, -1, 1))) ?? OFF,
+                    this.grid.getAllowOOB(pos.add(new Coord(0, -1, 0))) ?? OFF,
+                    this.grid.getAllowOOB(pos.add(new Coord(0, -1, -1))) ?? OFF,
+                ]);
+            }
+        }
+    }
+
     applyWrap(dx: number, dy: number): void {
         let ruleFunc = this.getRuleFunc();
-        for (let coord of this.grid.getRegionAtTime(this.grid.gens - 1)) {
-
+        let offset = new Coord(0, dx, dy);
+        for (let end of this.grid.getRegionAtTime(this.grid.gens - 1)) {
+            let start = end.sub(offset);
+            start.t = 0;
+            if (!this.grid.isInBounds(start)) {
+                // this cell doesn't exist at the start so it must be 0
+                this.reassign(this.grid.get(end), OFF);
+            } else {
+                // bind the start and end together
+                this.addClause(ruleFunc, [
+                    this.grid.get(start),
+                    this.grid.getAllowOOB(end.add(new Coord(0, 1, 1))) ?? OFF,
+                    this.grid.getAllowOOB(end.add(new Coord(0, 1, 0))) ?? OFF,
+                    this.grid.getAllowOOB(end.add(new Coord(0, 1, -1))) ?? OFF,
+                    this.grid.getAllowOOB(end.add(new Coord(0, 0, 1))) ?? OFF,
+                    this.grid.get(end),
+                    this.grid.getAllowOOB(end.add(new Coord(0, 0, -1))) ?? OFF,
+                    this.grid.getAllowOOB(end.add(new Coord(0, -1, 1))) ?? OFF,
+                    this.grid.getAllowOOB(end.add(new Coord(0, -1, 0))) ?? OFF,
+                    this.grid.getAllowOOB(end.add(new Coord(0, -1, -1))) ?? OFF,
+                ]);
+            }
+        }
+        for (let start of this.grid.getRegionAtTime(0)) {
+            let end = start.add(offset);
+            if (!this.grid.isInBounds(end)) {
+                this.reassign(this.grid.get(start), OFF);
+            }
         }
     }
 

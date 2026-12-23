@@ -24,7 +24,7 @@
     flex-direction: row;
     align-items: center;
     gap: 0.2em;
-    cursor: pointer;
+    /* cursor: pointer; */
 }
 
 #top:hover {
@@ -77,6 +77,10 @@
     gap: 0.5em;
 }
 
+/* :host {
+    cursor: pointer;
+} */
+
 :host(:hover) {
     background-color: #1f1f1f;
 }
@@ -85,14 +89,14 @@
     background-color: #3f3f3f;
 }
 
-#color {
+#icon {
     width: 1.5em;
     height: 1.5em;
-    border: 1px solid white;
+    border: 1px solid #7f7f7f;
 }
 
             </style>
-            <div id="color"></div>
+            <canvas id="icon"></canvas>
             <div id="name"></div>
         </template>
         <style>
@@ -109,7 +113,7 @@ button {
     background: inherit;
     color: inherit;
     border: none;
-    cursor: pointer;
+    /* cursor: pointer; */
 }
 
 button.icon {
@@ -135,9 +139,9 @@ button.menu:hover {
     background: #1f1f1f;
 }
 
-state-picker {
+/* state-picker {
     cursor: pointer;
-}
+} */
 
 [data-title] {
     position: relative;
@@ -279,7 +283,7 @@ body {
     appearance: none;
     height: 1.5em;
     background: white;
-    cursor: pointer;
+    /* cursor: pointer; */
 }
 
 #gen-slider::-webkit-slider-thumb {
@@ -289,7 +293,7 @@ body {
     border: none;
     border-radius: 0;
     background: #007fff;
-    cursor: pointer;
+    /* cursor: pointer; */
 }
 
 #gen-slider::-moz-range-thumb {
@@ -299,7 +303,7 @@ body {
     border: none;
     border-radius: 0;
     background: #007fff;
-    cursor: pointer;
+    /* cursor: pointer; */
 }
 
 #cursor-buttons-wrapper {
@@ -309,11 +313,6 @@ body {
 }
 
 #state-pickers-wrapper {
-    display: flex;
-    flex-direction: column;
-}
-
-#state-pickers-wrapper > div {
     display: flex;
     flex-direction: column;
 }
@@ -492,10 +491,9 @@ body {
             </div>
             <div id="state-pickers-wrapper">
                 <state-picker value="u"></state-picker>
-                <div id="set-cell-state-pickers">
-                    <state-picker value="s0"></state-picker>
-                    <state-picker value="s1"></state-picker>
-                </div>
+                <state-picker value="s0"></state-picker>
+                <state-picker value="s1"></state-picker>
+                <state-picker value="v"></state-picker>
             </div>
         </div>
         <script>
@@ -503,13 +501,13 @@ body {
 'use strict';
 
 function formatError(error) {
-    var str;
+    var out;
     if (error && typeof error.stack === 'string') {
-        str = error.stack;
-        var newlineIndex = str.indexOf('\n');
-        var firstLine = newlineIndex === -1 ? str : str.slice(0, newlineIndex);
+        out = error.stack;
+        var newlineIndex = out.indexOf('\n');
+        var firstLine = newlineIndex === -1 ? out : out.slice(0, newlineIndex);
         if (firstLine.indexOf('Error') === -1) {
-            var lines = str.split('\n');
+            var lines = out.split('\n');
             var formattedLines = [];
             for (var i = 0; i < lines.length; i++) {
                 var line = lines[i].replace('@', ' at ').trim();
@@ -517,16 +515,16 @@ function formatError(error) {
                     formattedLines.push('    ' + line);
                 }
             }
-            str = String(error) + '\n' + formattedLines.join('\n');
+            out = String(error) + '\n' + formattedLines.join('\n');
         }
     } else {
-        str = String(error);
+        out = String(error);
     }
-    str = str.replace(/file:\/\/\/.*?\/code\//g, '');
+    out = out.replace(/file:\/\/\/.*?\/code\//g, '');
     var dataUrlRegex = /data:text\/javascript;base64,([a-zA-Z0-9+\/=]+)/g;
     var extraModules = [];
-    var isFailedFetch = str.toLowerCase().indexOf('failed to fetch') !== -1;
-    str = str.replace(dataUrlRegex, function(fullMatch, base64) {
+    var isFailedFetch = out.toLowerCase().indexOf('failed to fetch') !== -1;
+    out = out.replace(dataUrlRegex, function(fullMatch, base64) {
         try {
             var module = window.atob(base64);
             var commentEnd = module.indexOf('*/');
@@ -540,18 +538,20 @@ function formatError(error) {
         }
     });
     if (extraModules.length > 0) {
-        str += '\n\n' + extraModules.join('\n\n');
+        out += '\n\n' + extraModules.join('\n\n');
     }
-    return str;
+    if (!out.toLowerCase().includes('error')) {
+        out = `Error: ${out}`;
+    }
+    return out;
 }
 
-window.addEventListener('error', function (event) {
-    var err = event.error || event.message || 'Unknown error';
-    window.alert(formatError(err));
+window.addEventListener('error', function(event) {
+    alert(formatError(event.error || event.message || 'Unknown error'));
 });
 
-window.addEventListener('unhandledrejection', function (event) {
-    window.alert(formatError(event.reason));
+window.addEventListener('unhandledrejection', function(event) {
+    alert(formatError(event.reason));
 });
 
         </script>

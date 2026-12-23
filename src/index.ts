@@ -1,7 +1,7 @@
 
 import {showOpenFilePicker, showSaveFilePicker} from 'file-system-access';
 
-import {assertNever, OFF, Coord, GridRegion, Grid, EditorData, ULP, Cell} from './base.js';
+import {assertNever, OFF, Coord, EditorCell, GridRegion, Grid, EditorData, ULP} from './base.js';
 import {loadULP as parseULP} from './fileformats.js';
 
 
@@ -30,6 +30,9 @@ let ulp = new ULP(2);
 let editorData = new EditorData();
 ulp.editorData = editorData;
 let grid = editorData.grid;
+function getEditorCell(key: string): EditorCell {
+    return EditorCell.fromKey(ulp, key);
+}
 
 // current position
 let currentGen = 0;
@@ -40,13 +43,14 @@ let pixelWidth: number = 1;
 let displayOffset: Coord = new Coord(0, 0, 0);
 
 // current mouse information
-let cursorMode: 'pan' | 'edit' | 'select' = 'pan';
+type CursorMode = 'pan' | 'edit' | 'select';
+let cursorMode: CursorMode = 'pan';
 let mousePos: Coord = new Coord(0, 0, 0);
 let isDragging: boolean = false;
 let dragStartScreen: [number, number];
 let dragStartGrid: Coord;
 let dragStartTopLeft: Coord;
-let drawState: string = 'u';
+let drawState: EditorCell = getEditorCell('u');
 let sel: GridRegion | undefined = undefined;
 
 // undo/redo setup
@@ -72,72 +76,11 @@ let config = new class {
     showGridlines: boolean = true;
 };
 
-/*
-
-types:
-    u - unknown
-    s(n) - state n
-
-modifiers (they go as prefixes):
-    n - noclause
-    e - error
-    i(n)- inferred state n
-
-*/
-
-let cellStateData: {[key: string]: [name: string, color: string]} = {
-    'u': ['unknown', '#00007f'],
-    's0': ['off', '#000000'],
-    's1': ['on', '#ffffff'],
-};
-
-type ParsedState = {noclause: boolean, error: boolean, inferred: number | undefined} & (
-    | {type: 'unknown'}
-    | {type: 'cell', state: number}
-);
-
-let stateCache = new Map<string, ParsedState>();
-function parseState(state: string): ParsedState {
-    let cached = stateCache.get(state);
-    if (cached !== undefined) {
-        return cached;
-    }
-    let fullState = state;
-    let match: RegExpMatchArray | null;
-    let noclause = false;
-    let error = false;
-    let inferred: number | undefined = undefined;
-    while (state.length > 0) {
-        if (state.startsWith('n')) {
-            state = state.slice(1);
-            noclause = true;
-        } else if (state.startsWith('e')) {
-            state = state.slice(1);
-            error = true;
-        } else if (match = state.match(/^i(\d+)/)) {
-            state = state.slice(match[0].length);
-            inferred = parseInt(match[1]);
-        } else {
-            break;
-        }
-    }
-    let out: ParsedState;
-    if (state === 'u') {
-        out = {noclause, error, inferred, type: 'unknown'};
-    } else if (match = state.match(/^s(\d+)$/)) {
-        out = {noclause, error, inferred, type: 'cell', state: parseInt(match[1])};
-    } else {
-        throw new Error(`Invalid state: '${state}'`);
-    }
-    stateCache.set(fullState, out);
-    return out;
-}
-
 // resize handler
 function updateSizes(): void {
     let bb = canvas.getBoundingClientRect();
-    canvas.height = Math.min(bb.bottom, window.innerHeight) - bb.top;
     canvas.width = Math.min(bb.right, window.innerWidth) - bb.left;
+    canvas.height = Math.min(bb.bottom, window.innerHeight) - bb.top;
     pixelHeight = canvas.height / scale;
     pixelWidth = canvas.width / scale;
     updateScaleDisplay();
@@ -206,64 +149,6 @@ class OpenCloseElement extends HTMLElement {
 
 }
 
-customElements.define('open-close', OpenCloseElement);
-
-
-// rendering
-
-function _drawGrid(grid: Grid<string>, offset: Coord): void {
-    for (let screenY = -1; screenY < pixelHeight + 1; screenY++) {
-        for (let screenX = -1; screenX < pixelWidth + 1; screenX++) {
-            let x = screenX - offset.x;
-            let y = screenY - offset.y;
-            if (grid.isInBounds(x, y)) {
-                ctx.fillStyle = cellStateData[grid.get(currentGen, x, y)][1];
-                ctx.fillRect(screenX, screenY, 1, 1);
-            }
-        }
-    }
-}
-
-function render(): void {
-    // epsilon
-    let e = 1/scale;
-    // draw black background
-    ctx.fillStyle = 'black';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    // adjust canvas
-    ctx.save();
-    let offset = topLeft;
-    let mod = new Coord(offset.t, offset.x % 1, offset.y % 1);
-    ctx.scale(scale, scale);
-    ctx.translate(mod.x, mod.y);
-    offset = offset.sub(mod);
-    // draw main grid cells
-    _drawGrid(grid, offset);
-    // draw gridlines
-    if (config.showGridlines && scale > 8) {
-        // horizontal
-        for (let screenY = -1; screenY < pixelHeight + 1; screenY++) {
-            let y = screenY - offset.y + displayOffset.y;
-            ctx.fillStyle = y % 8 === 0 ? '#7f7f7f' : '#3f3f3f';
-            ctx.fillRect(-1, screenY, pixelWidth + 2, e);
-        }
-        // vertical
-        for (let screenX = -1; screenX < pixelWidth + 1; screenX++) {
-            let x = screenX - offset.x + displayOffset.x;
-            ctx.fillStyle = x % 8 === 0 ? '#7f7f7f' : '#3f3f3f';
-            ctx.fillRect(screenX, -1, e, pixelHeight + 2);
-        }
-    }
-    // draw selection
-    if (sel) {
-        let {x, y, width, height} = sel;
-        ctx.fillStyle = '#00ff007f';
-        ctx.fillRect(x + offset.x, y + offset.y, width, height);
-    }
-    // end
-    ctx.restore();
-}
-
 
 // shift key detection
 
@@ -299,22 +184,6 @@ function getSelWithShiftKey(): GridRegion | undefined {
     }
 }
 
-function setCell(pos: Coord, state: string): void {
-    grid.set(pos, state);
-    let data = parseState(state);
-    let prev = ulp.grid.get(pos);
-    switch (data.type) {
-        case 'unknown':
-            ulp.assign(prev, ulp.getNewVar());
-            break;
-        case 'cell':
-            ulp.assign(prev, new Cell(data.state));
-            break;
-        default:
-            assertNever(data);
-    }
-}
-
 function ensureCanFit(x: number, y: number): [number, number] {
     if (x < 0 || y < 0) {
         let offset = new Coord(0, Math.max(0, -x), Math.max(0, -y));
@@ -328,7 +197,7 @@ function ensureCanFit(x: number, y: number): [number, number] {
         if (sel !== undefined) {
             sel = sel.add(offset);
         }
-        grid.expand({top: offset.y, left: offset.x}, 's0');
+        grid.expand({top: offset.y, left: offset.x}, getEditorCell('s0'));
         ulp.grid.expand({top: offset.y, left: offset.x}, OFF);
         updateSizeDisplay();
     }
@@ -336,7 +205,7 @@ function ensureCanFit(x: number, y: number): [number, number] {
         grid.expand({
             bottom: Math.max(0, y - grid.height + 1),
             right: Math.max(0, x - grid.width + 1),
-        }, 's0');
+        }, getEditorCell('s0'));
         updateSizeDisplay();
     }
     return [x, y];
@@ -352,11 +221,11 @@ function ensureCanFitRegion(region: GridRegion): GridRegion {
     return region;
 }
 
-function getRegion(region: GridRegion): string[][][] {
+function getRegion(region: GridRegion): EditorCell[][][] {
     region = ensureCanFitRegion(region);
-    let out: string[][][] = [];
+    let out: EditorCell[][][] = [];
     for (let t = 0; t < region.gens; t++) {
-        let layer: string[][] = [];
+        let layer: EditorCell[][] = [];
         for (let y = 0; y < region.height; y++) {
             layer.push(grid.data[t + region.t][y + region.y].slice(region.x, region.x + region.width));
         }
@@ -365,18 +234,137 @@ function getRegion(region: GridRegion): string[][][] {
     return out;
 }
 
-function setRegion(region: GridRegion, value: string | string[][][]): void {
+function setRegion(region: GridRegion, value: EditorCell | EditorCell[][][]): void {
     region = ensureCanFitRegion(region);
     for (let pos of region) {
-        let state: string;
-        if (typeof value === 'string') {
+        let state: EditorCell;
+        if (value instanceof EditorCell) {
             state = value;
         } else {
             let {t, x, y} = pos.sub(region.start);
             state = value[t][y][x];
         }
-        setCell(pos, state);
+        grid.set(pos, state);
     }
+}
+
+
+// rendering
+
+function _drawLine(ctx: CanvasRenderingContext2D, e: number, startX: number, startY: number, endX: number, endY: number): void {
+    let scale = 1/e;
+    ctx.beginPath();
+    ctx.moveTo((Math.floor(startX * scale) + 0.5) / scale, (Math.floor(startY * scale) + 0.5) / scale);
+    ctx.lineTo((Math.floor(endX * scale) + 0.5 ) / scale, (Math.floor(endY * scale) + 0.5) / scale);
+    ctx.stroke();
+}
+
+function drawCellBackground(ctx: CanvasRenderingContext2D, drawX: number, drawY: number, e: number, x: number, y: number, cell: EditorCell): void {
+    let value = cell.value;
+    ctx.fillStyle = (() => {
+        if (typeof cell.inferred === 'number') {
+            return cell.inferred ? '#3f3fbf' : '#00003f';
+        }
+        switch (value.type) {
+            case 'unknown':
+                return '#00007f';
+            case 'state':
+                return value.state ? '#ffffff' : '#000000';
+            case 'unset':
+                return '#7f007f';
+            case 'period':
+                return '#00ff00';
+            default:
+                assertNever(value);
+        }
+    })();
+    ctx.fillRect(drawX, drawY, 1, 1);
+    // draw interior stuff
+    if (cell.clauseFunc === undefined) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = e*2;
+        _drawLine(ctx, e, drawX + 0.2, drawY + 0.2, drawX + 0.8, drawY + 0.8);
+        _drawLine(ctx, e, drawX + 0.2, drawY + 0.8, drawX + 0.8, drawY + 0.2);
+    }
+}
+
+function drawCellBorder(ctx: CanvasRenderingContext2D, drawX: number, drawY: number, e: number, x: number, y: number, cell: EditorCell): void {
+    ctx.fillStyle = '#3f3f3f';
+    if (cell.inferred === false) {
+        ctx.fillStyle = '#ff0000';
+    }
+    for (let t = 0; t < grid.gens; t++) {
+        if (t === currentGen) {
+            continue;
+        }
+        if (grid.get(t, x, y).inferred === false) {
+            ctx.fillStyle = '#ffa500';
+        }
+    }
+    if (ctx.fillStyle !== '#3f3f3f') {
+        ctx.fillRect(drawX - e, drawY - e, 1 + e*2, e);
+        ctx.fillRect(drawX - e, drawY - e, e, 1 + e*2);
+        ctx.fillRect(drawX - e, drawY + 1, 1 + e*2, e);
+        ctx.fillRect(drawX + 1, drawY - e, e, 1 + e*2);
+    }
+}
+
+type DrawCellFunc = typeof drawCellBackground | typeof drawCellBorder;
+
+function drawGrid(func: DrawCellFunc, grid: Grid<EditorCell>, offset: Coord): void {
+    // epsilon
+    let e = 1/scale;
+    for (let screenY = -1; screenY < pixelHeight + 1; screenY++) {
+        for (let screenX = -1; screenX < pixelWidth + 1; screenX++) {
+            let x = screenX - offset.x;
+            let y = screenY - offset.y;
+            let cell = grid.getAllowOOB(currentGen, x, y);
+            if (!(cell === undefined || (cell.value.type === 'state' && cell.value.state === 0))) {
+                func(ctx, screenX, screenY, e, x, y, grid.get(currentGen, x, y));
+            }
+        }
+    }
+}
+
+function render(): void {
+    let e = 1/scale;
+    // draw black background
+    ctx.fillStyle = 'black';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // adjust canvas
+    ctx.save();
+    let offset = topLeft;
+    let mod = new Coord(offset.t, offset.x % 1, offset.y % 1);
+    ctx.scale(scale, scale);
+    ctx.translate(mod.x, mod.y);
+    offset = offset.sub(mod);
+    // draw main grid cells
+    drawGrid(drawCellBackground, grid, offset);
+    // draw gridlines
+    if (config.showGridlines && scale > 8) {
+        // horizontal
+        for (let screenY = -1; screenY < pixelHeight + 1; screenY++) {
+            let y = screenY - offset.y + displayOffset.y;
+            ctx.fillStyle = y % 8 === 0 ? '#7f7f7f' : '#3f3f3f';
+            ctx.fillRect(-1, screenY, pixelWidth + 2, e);
+        }
+        // vertical
+        for (let screenX = -1; screenX < pixelWidth + 1; screenX++) {
+            let x = screenX - offset.x + displayOffset.x;
+            ctx.fillStyle = x % 8 === 0 ? '#7f7f7f' : '#3f3f3f';
+            ctx.fillRect(screenX, -1, e, pixelHeight + 2);
+        }
+    }
+    // draw override borders
+    drawGrid(drawCellBorder, grid, offset);
+    // draw selection
+    if (sel) {
+        let {x, y, width, height} = sel;
+        ctx.fillStyle = '#00ff007f';
+        ctx.fillRect(x + offset.x, y + offset.y, width, height);
+    }
+    // end
+    ctx.restore();
 }
 
 
@@ -385,30 +373,34 @@ function setRegion(region: GridRegion, value: string | string[][][]): void {
 let cursorPanButton = getElement('cursor-pan');
 let cursorEditButton = getElement('cursor-edit');
 let cursorSelectButton = getElement('cursor-select');
+let cursorButtons = [cursorPanButton, cursorEditButton, cursorSelectButton];
 
-getElement('cursor-pan').addEventListener('click', () => {
-    cursorMode = 'pan';
-    cursorPanButton.classList.add('selected');
-    cursorEditButton.classList.remove('selected');
-    cursorSelectButton.classList.remove('selected');
-    canvas.style.cursor = 'default';
-});
+function setCursorMode(newCursorMode: CursorMode): void {
+    cursorMode = newCursorMode;
+    for (let button of cursorButtons) {
+        button.classList.remove('selected');
+    }
+    getElement(`cursor-${cursorMode}`).classList.add('selected');
+    for (let elt of statePickerElts) {
+        elt.classList.remove('selected');
+    }
+    if (cursorMode === 'edit') {
+        for (let elt of statePickerElts) {
+            if (elt.value === drawState.key) {
+                elt.classList.add('selected');
+            }
+        }
+    }
+    if (cursorMode === 'select') {
+        canvas.style.cursor = 'crosshair';
+    } else {
+        canvas.style.cursor = 'default';
+    }
+}
 
-getElement('cursor-edit').addEventListener('click', () => {
-    cursorMode = 'edit';
-    cursorPanButton.classList.remove('selected');
-    cursorEditButton.classList.add('selected');
-    cursorSelectButton.classList.remove('selected');
-    canvas.style.cursor = 'default';
-});
-
-getElement('cursor-select').addEventListener('click', () => {
-    cursorMode = 'select';
-    cursorPanButton.classList.remove('selected');
-    cursorEditButton.classList.remove('selected');
-    cursorSelectButton.classList.add('selected');
-    canvas.style.cursor = 'default';
-});
+getElement('cursor-pan').addEventListener('click', () => setCursorMode('pan'));
+getElement('cursor-edit').addEventListener('click', () => setCursorMode('edit'));
+getElement('cursor-select').addEventListener('click', () => setCursorMode('select'));
 
 let prevEditX: number | undefined = undefined;
 let prevEditY: number | undefined = undefined;
@@ -421,17 +413,18 @@ function editCell(isStart: boolean) {
     }
     [x, y] = ensureCanFit(x, y);
     if (isStart) {
-        let oldState = grid.getAllowOOB(currentGen, x, y) ?? 's0';
+        let oldState = grid.getAllowOOB(currentGen, x, y) ?? getEditorCell('s0');
         drawDeleteMode = oldState === drawState;
     }
     prevEditX = x;
     prevEditY = y;
+    let realDrawState = drawDeleteMode ? getEditorCell('s0') : drawState;
     if (shiftKeyPressed) {
         for (let t = 0; t < grid.gens; t++) {
-            setCell(new Coord(t, x, y), drawDeleteMode ? 's0' : drawState);
+            grid.set(t, x, y, realDrawState);
         }
     } else {
-        setCell(new Coord(currentGen, x, y), drawDeleteMode ? 's0' : drawState);
+        grid.set(currentGen, x, y, realDrawState);
     }
 }
 
@@ -447,7 +440,7 @@ function rightClickAction(): void {
     }
     for (let pos of region) {
         if (grid.get(pos) === oldState) {
-            setCell(pos, drawState);
+            grid.set(pos, drawState);
         }
     }
 }
@@ -473,7 +466,7 @@ canvas.addEventListener('mousedown', event => {
         rightClickAction();
     } else if (event.buttons === 4) {
         // middle click
-        drawState = grid.getAllowOOB(mousePos) ?? 's0';
+        drawState = grid.getAllowOOB(mousePos) ?? getEditorCell('s0');
     }
 });
 
@@ -584,6 +577,72 @@ function applyWheel(): void {
 }
 
 
+// state picker
+
+let statePickerElementTemplate = getElement('state-picker-template', 'template').content;
+let statePickerElts: StatePickerElement[] = [];
+
+export class StatePickerElement extends HTMLElement {
+
+    static observedAttributes = ['name'];
+
+    _cell: EditorCell | undefined;
+
+    _nameElt: HTMLElement;
+    _iconElt: HTMLCanvasElement;
+    _iconCtx: CanvasRenderingContext2D;
+    _e: number;
+
+    constructor(value?: string) {
+        super();
+        value ??= this.getAttribute('value') as string;
+        this._cell = getEditorCell(value);
+        let root = this.attachShadow({mode: 'open'});
+        root.appendChild(document.importNode(statePickerElementTemplate, true));
+        this._nameElt = root.getElementById('name') as HTMLElement;
+        this._iconElt = root.getElementById('icon') as HTMLCanvasElement;
+        this._iconCtx = this._iconElt.getContext('2d') as CanvasRenderingContext2D;
+        this._iconCtx.scale(this._iconElt.width, this._iconElt.height);
+        this._e = 1/this._iconElt.width;
+        this._nameElt.textContent = this._cell.getName();
+        drawCellBackground(this._iconCtx, 0, 0, this._e, 0, 0, this._cell);
+        if (drawState === this._cell) {
+            this.classList.add('selected');
+        }
+        this.addEventListener('click', () => {
+            if (drawState === this._cell) {
+                if (cursorMode === 'edit') {
+                    setCursorMode('pan');
+                } else {
+                    setCursorMode('edit');
+                }
+            } else {
+                drawState = this._cell as EditorCell;
+                setCursorMode('edit');
+            }
+        });
+        statePickerElts.push(this);
+    }
+
+    attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
+        if (name === 'value') {
+            this._cell = getEditorCell(newValue as string);
+            this._nameElt.textContent = this._cell.getName();
+            drawCellBackground(this._iconCtx, 0, 0, this._e, 0, 0, this._cell);
+        }
+    }
+
+    get value(): string {
+        return this.getAttribute('value') as string;
+    }
+
+    set value(value: string) {
+        this.setAttribute('value', value);
+    }
+
+}
+
+
 // selection manipulation
 
 getElement('sel-cancel').addEventListener('click', () => {
@@ -595,7 +654,7 @@ getElement('sel-cancel').addEventListener('click', () => {
 function moveSelection(by: Coord): void {
     let region = getSelWithShiftKey() as GridRegion;
     let data = getRegion(region);
-    setRegion(region, 's0');
+    setRegion(region, getEditorCell('s0'));
     setRegion(region.add(by), data);
     sel = (sel as GridRegion).add(by);
 }
@@ -622,7 +681,7 @@ getElement('sel-move-right').addEventListener('click', () => {
 
 getElement('sel-clear').addEventListener('click', () => {
     pushUndo();
-    setRegion(sel as GridRegion, 's0');
+    setRegion(sel as GridRegion, getEditorCell('s0'));
 });
 
 
@@ -632,6 +691,7 @@ let genSliderElt = getElement('gen-slider', 'input');
 
 genSliderElt.addEventListener('input', () => {
     currentGen = Number(genSliderElt.value);
+    updatePosDisplay();
 });
 
 function updateGenerationCount(): void {
@@ -655,9 +715,7 @@ function setRule(rule: string): void {
     let func = ulp.addRuleClauseFunc(rule);
     ulp.clauseFuncs.pop();
     ulp.clauseFuncs[ulp.ruleFuncIndex] = func;
-    ulp.removeAllRuleClauses();
-    ulp.addAllRuleClauses();
-
+    ruleElt.textContent = ulp.getRule()[0];
 }
 
 ruleElt.addEventListener('click', () => {
@@ -694,7 +752,8 @@ function updatePosDisplay(): void {
     infoPosElt.textContent = `t = ${currentGen}`;
     if (mouseIsInCanvas) {
         let pos = mousePos.add(displayOffset);
-        infoPosElt.textContent += `, x = ${pos.x}, y = ${pos.y}`;
+        let cell = grid.getAllowOOB(pos) ?? getEditorCell('s0');
+        infoPosElt.textContent += `, x = ${pos.x}, y = ${pos.y}: ${cell.getName()}`;
     }
 }
 
@@ -704,67 +763,6 @@ function updateSizeDisplay(): void {
 }
 
 
-// state picker
-
-let statePickerElementTemplate = getElement('state-picker-template', 'template').content;
-let statePickers: StatePickerElement[] = [];
-
-export class StatePickerElement extends HTMLElement {
-
-    static observedAttributes = ['name', 'color'];
-
-    _nameElt: HTMLElement;
-    _colorElt: HTMLElement;
-
-    constructor() {
-        super();
-        let root = this.attachShadow({mode: 'open'});
-        root.appendChild(document.importNode(statePickerElementTemplate, true));
-        this._nameElt = root.getElementById('name') as HTMLElement;
-        this._colorElt = root.getElementById('color') as HTMLElement;
-        let value = this.getAttribute('value');
-        if (value !== null) {
-            let [name, color] = cellStateData[value];
-            this._nameElt.textContent = name;
-            this._colorElt.style.backgroundColor = color;
-        }
-        if (drawState === value) {
-            this.classList.add('selected');
-        }
-        this.addEventListener('click', () => {
-            if (drawState === this.value) {
-                return;
-            }
-            for (let elt of statePickers) {
-                elt.classList.remove('selected');
-            }
-            this.classList.add('selected');
-            drawState = this.value;
-        });
-        statePickers.push(this);
-    }
-
-    attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
-        if (name === 'value') {
-            let [name, color] = cellStateData[newValue as string];
-            this._nameElt.textContent = name;
-            this._colorElt.style.backgroundColor = color;
-        }
-    }
-
-    get value(): string {
-        return this.getAttribute('value') as string;
-    }
-
-    set value(value: string) {
-        this.setAttribute('value', value);
-    }
-
-}
-
-customElements.define('state-picker', StatePickerElement);
-
-
 // file menu
 
 let fileHandle: FileSystemFileHandle | undefined = undefined;
@@ -772,7 +770,7 @@ let fileHandle: FileSystemFileHandle | undefined = undefined;
 let fileMenuElt = getElement('file-menu') as OpenCloseElement;
 
 getElement('file-new').addEventListener('click', () => {
-    if (grid.data.some(layer => layer.some(row => row.some(x => x !== 's0')))) {
+    if (grid.data.some(layer => layer.some(row => row.some(x => !(x.value.type === 'state' && x.value.state === 0))))) {
         if (!confirm('Are you sure you want to delete the current search and make a new one?')) {
             fileMenuElt.open = false;
             return;
@@ -877,6 +875,9 @@ function loadNewULP(ulp_: ULP): void {
         editorData = ulp.editorData;
     }
     grid = editorData.grid;
+    // initialization and display-fixing code
+    drawState = getEditorCell('u');
+    setCursorMode('pan');
     updateGenerationCount();
     setRule(ulp.getRule()[0]);
     updateScaleDisplay();
@@ -891,18 +892,20 @@ function frame(): void {
 }
 
 window.addEventListener('load', () => {
+    // put in the initial data
+    setRule('B3/S23');
+    grid.expand({end: 3, bottom: 4, right: 4}, getEditorCell('s0'));
+    ulp.grid.expand({end: 3, bottom: 4, right: 4}, OFF);
+    updateGenerationCount();
+    grid.set(0, 1, 0, getEditorCell('s1'));
+    grid.set(0, 2, 1, getEditorCell('s1'));
+    grid.set(0, 0, 2, getEditorCell('s1'));
+    grid.set(0, 1, 2, getEditorCell('s1'));
+    grid.set(0, 2, 2, getEditorCell('s1'));
+    // call the init functions that run when a new ULP is set
+    loadNewULP(ulp);
     updateSizes();
+    customElements.define('open-close', OpenCloseElement);
+    customElements.define('state-picker', StatePickerElement);
     requestAnimationFrame(frame);
 });
-
-ulp = new ULP(2);
-ulp.addRuleClauseFunc('B3/S23');
-loadNewULP(ulp);
-grid.expand({end: 3, bottom: 4, right: 4}, 's0');
-ulp.grid.expand({end: 3, bottom: 4, right: 4}, OFF);
-updateGenerationCount();
-grid.set(0, 1, 0, 's1');
-grid.set(0, 2, 1, 's1');
-grid.set(0, 0, 2, 's1');
-grid.set(0, 1, 2, 's1');
-grid.set(0, 2, 2, 's1');
